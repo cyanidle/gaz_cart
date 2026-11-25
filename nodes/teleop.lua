@@ -1,6 +1,7 @@
 -- =============================================================================
 --  Teleoperation node: receives twist commands from the TeleopView tab and
---  forwards them to the cart's drive function (body twist: v m/s, omega rad/s).
+--  forwards them to the cart's drive function (body twist: v and omega,
+--  normalized -1..1 of the cart's full-scale twist).
 --
 --  Talks to the GUI through cfg.model — a branch() worker namespaced under
 --  "teleop" (the TeleopView model branch key in Main.qml).
@@ -8,7 +9,7 @@
 
 ---@class TeleopConfig
 ---@field model Pipable<any, TeleopGuiCommand> GUI node: receives normalized twist commands
----@field drive fun(v: number, omega: number) body twist sink (m/s, rad/s)
+---@field drive fun(v: number, omega: number) body twist sink, normalized -1..1 (v forward, omega yaw)
 ---@field wheel fun(wheel: string?, v: number)? single-wheel bench sink, normalized wheel speed
 
 ---Wire the teleop node.

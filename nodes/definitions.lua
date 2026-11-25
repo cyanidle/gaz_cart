@@ -98,10 +98,10 @@
 ---@field spd_rr {value: number} module rear-right linear speed, m/s
 
 ---@class CartCyphalOutput
----@field cmd_fl {value: number}? front-left target speed, m/s
----@field cmd_fr {value: number}? front-right target speed, m/s
----@field cmd_rl {value: number}? rear-left target speed, m/s
----@field cmd_rr {value: number}? rear-right target speed, m/s
+---@field cmd_fl {value: number}? front-left target speed, normalized -1..1 of the wheel's full-scale speed
+---@field cmd_fr {value: number}? front-right target speed, normalized -1..1 of the wheel's full-scale speed
+---@field cmd_rl {value: number}? rear-left target speed, normalized -1..1 of the wheel's full-scale speed
+---@field cmd_rr {value: number}? rear-right target speed, normalized -1..1 of the wheel's full-scale speed
 ---@field dir_fl {value: number}? front-left open-loop voltage, V
 ---@field dir_fr {value: number}? front-right open-loop voltage, V
 ---@field dir_rl {value: number}? rear-left open-loop voltage, V

@@ -1,9 +1,11 @@
 local PORT = {
     linear_speed = 7300,  -- module -> Pi, m/s
-    speed_cmd    = 4000,  -- Pi -> module, m/s
+    speed_cmd    = 4000,  -- Pi -> module, normalized wheel speed, -1..1
     direct_cmd   = 4050,  -- Pi -> module, open-loop voltage (V)
     config       = 4100,  -- Pi -> module, { id, num, den }
 }
+
+local BASE = PORT.speed_cmd
 
 local motor = Cyphal {
     can = CAN {
@@ -12,10 +14,10 @@ local motor = Cyphal {
     },
     node_id = 103,
     publish = {
-        cmd_1 = { type = "uavcan.primitive.scalar.Real32.1.0", port = PORT.direct_cmd  + 1 },
-        cmd_2 = { type = "uavcan.primitive.scalar.Real32.1.0", port = PORT.direct_cmd  + 2 },
-        cmd_3 = { type = "uavcan.primitive.scalar.Real32.1.0", port = PORT.direct_cmd  + 3 },
-        cmd_4 = { type = "uavcan.primitive.scalar.Real32.1.0", port = PORT.direct_cmd  + 4 },
+        cmd_1 = { type = "uavcan.primitive.scalar.Real32.1.0", port = BASE  + 1 },
+        cmd_2 = { type = "uavcan.primitive.scalar.Real32.1.0", port = BASE  + 2 },
+        cmd_3 = { type = "uavcan.primitive.scalar.Real32.1.0", port = BASE  + 3 },
+        cmd_4 = { type = "uavcan.primitive.scalar.Real32.1.0", port = BASE  + 4 },
     },
 }
 
@@ -23,9 +25,9 @@ local motor = Cyphal {
 local function send(val)
     motor {
         cmd_1 = {value = val},
-        --cmd_2 = {value = val},
-        --cmd_3 = {value = val},
-        --cmd_4 = {value = val},
+        cmd_2 = {value = val},
+        cmd_3 = {value = val},
+        cmd_4 = {value = val},
     }
 end
 
@@ -36,7 +38,7 @@ on_shutdown(function ()
 end)
 
 local dir = 0
-local scale = 4
+local scale = 0.6
 local target = 0
 each(1000, function ()
     if dir == 0 then

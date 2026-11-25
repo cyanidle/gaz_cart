@@ -23,5 +23,50 @@
         "id": 4,
         "value": 5,
         "wheel": "all"
+    },
+    "fl:0": {
+        "id": 0,
+        "value": 0.34,
+        "wheel": "fl"
+    },
+    "fl:1": {
+        "id": 1,
+        "value": 9.06,
+        "wheel": "fl"
+    },
+    "fl:2": {
+        "id": 2,
+        "value": 4.13,
+        "wheel": "fl"
+    },
+    "fr:1": {
+        "id": 1,
+        "value": 9.28,
+        "wheel": "fr"
+    },
+    "fr:2": {
+        "id": 2,
+        "value": 4.3100000000000005,
+        "wheel": "fr"
+    },
+    "rl:1": {
+        "id": 1,
+        "value": 9.27,
+        "wheel": "rl"
+    },
+    "rl:2": {
+        "id": 2,
+        "value": 4.33,
+        "wheel": "rl"
+    },
+    "rr:1": {
+        "id": 1,
+        "value": 9.47,
+        "wheel": "rr"
+    },
+    "rr:2": {
+        "id": 2,
+        "value": 4.3100000000000005,
+        "wheel": "rr"
     }
 }

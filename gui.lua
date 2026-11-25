@@ -125,26 +125,8 @@ local function remember(cmd)
     f:close()
 end
 
-local function resend_config()
-    local entries = {}
-    for _, e in pairs(saved) do entries[#entries + 1] = e end
-    -- "all" first so surviving per-wheel overrides re-apply on top of it
-    table.sort(entries, function(a, b)
-        if (a.wheel == "all") ~= (b.wheel == "all") then return a.wheel == "all" end
-        if a.wheel ~= b.wheel then return a.wheel < b.wheel end
-        return a.id < b.id
-    end)
-    for _, e in ipairs(entries) do
-        log.info("resend config id {} = {} -> {}", e.id, e.value, e.wheel)
-        client { odo = { action = "config", wheel = e.wheel, id = e.id, value = e.value } }
-    end
-end
-
 pipe(client.events, function(ev)
     log.info("ws {}: {}", url, ev)
-    if ev.state == "ConnectedState" then
-        resend_config()
-    end
 end)
 
 local cfgView    = QML { url = "./qml/WheelConfigWindow.qml" }

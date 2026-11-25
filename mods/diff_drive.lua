@@ -23,9 +23,8 @@ end
 function Drive.wheels(v, omega, limits)
     local linear = clamp(v, -1, 1) * limits.max_linear * (limits.linear_scale or 1)
     local angular = clamp(omega, -1, 1) * limits.max_angular * (limits.angular_scale or 1)
-    local half = limits.track_width * 0.5
-    local left = linear - angular * half
-    local right = linear + angular * half
+    local left = -linear + angular
+    local right = linear + angular
     return { fl = left, fr = right, rl = left, rr = right }, linear, angular
 end
 

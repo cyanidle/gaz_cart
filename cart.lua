@@ -31,7 +31,7 @@ local WS_PORT       = 6080     -- config-GUI websocket (gui.lua connects here)
 local SERVICE_PORT  = 6081     -- diagnostic/control websocket (nodes/service.lua)
 local SEND_DEFAULTS = false    -- push config_defs defaults to every module at boot
 local TELEOP_MODE   = "auto"   -- "auto": joystick when it reports, else the GUI keyboard
-local TRACK_WIDTH   = 0.30     -- distance between left and right wheels, m
+local TRACK_WIDTH   = 0.44     -- distance between left and right wheels, m
 local ODO_PERIOD_MS = 20       -- odometry integration period
 local TELEM_PERIOD_MS = 100    -- chart telemetry stream period
 -- Full-scale speeds. A wheel module takes a NORMALIZED -1..1 command and maps
@@ -68,7 +68,7 @@ local NAV_WORKERS = {
 
 -- Wheel module node ids (set by each module's DIP switches).  Keys are the
 -- wheel names used throughout the script; values are Cyphal node ids.
-local WHEELS = { fl = 1, fr = 2, rl = 3, rr = 4 }
+local WHEELS = { fl = 4, fr = 1, rl = 3, rr = 2 }
 
 -- Cyphal port bases (see CLAUDE.md / app.cpp). Per-module port = base + node id.
 local PORT = {
@@ -140,6 +140,8 @@ end
 local stop_engaged = false
 
 --- Set target speed for one wheel or all four, and publish to Cyphal.
+---@param wheel string? wheel name ("fl".."rr") or "all"
+---@param value number physical target wheel speed, m/s — normalized once here
 local function set_speed(wheel, value)
     if stop_engaged and value ~= 0 then
         log.warn("set_speed {} ignored: the joystick stop organ gates the wheels", value)
@@ -489,9 +491,12 @@ require "nodes.teleop" {
 if JOYSTICK and TELEOP_MODE ~= "keyboard" then
     require "nodes.joystick" {
         path = JOYSTICK,
+        invert_throttle = true,
+        invert_steer = true,
         drive = function(v, omega)
-            if not operator_active("joystick") then return end
-            drive(v, omega, "joystick")
+            if operator_active("joystick") then
+                drive(v, omega, "joystick")
+            end
         end,
         stop = function(stopped) mux:set_stopped(stopped) end,
         on_status = function(status)

@@ -33,7 +33,7 @@ local SIM_OBSTACLE_RADIUS = 0.1 -- radius for obstacles dropped via right-click
 ---@class NavConfig
 ---@field model Pipable<NavGuiTelemetry, NavGuiCommand> GUI node: emits navigation state, receives commands
 ---@field sim boolean? -- default false; sim robot + sim lidar instead of real hardware
----@field drive (fun(v: number, omega: number))? body twist sink (m/s, rad/s); required when sim=false
+---@field drive (fun(v: number, omega: number))? body twist sink, normalized -1..1 (v forward, omega yaw); required when sim=false
 ---@field pose (fun(): number, number, number)? robot pose source x, y, theta; required when sim=false
 ---@field odometry (fun(): CartOdometry)? full pose/twist/covariance source; preferred over pose
 ---@field frames Frames? shared native tf-style worker; defaults to a private map -> odom tree
