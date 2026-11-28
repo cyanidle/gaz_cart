@@ -13,7 +13,7 @@ Script syntax: `> line` sends, `@ seconds` and `? seconds` both drain the port
 for that long (`?` marks a deliberate observation, `@` a wait), `#` comments.
 
 The module's serial protocol is documented in App/serial_line.h: `T` is a
-normalized -1..1 speed command, `Q` an open-loop voltage, `V1` switches
+wheel speed command in rad/s, `Q` an open-loop voltage, `V1` switches
 telemetry to the diagnostics line, `K` reports the stop/limit counters and `W`
 dumps the loop trace. Never run these against a powered cart.
 """

@@ -92,16 +92,24 @@
 ---@field slam SlamConfig?
 
 ---@class CartCyphalInput
----@field spd_fl {value: number} module front-left linear speed, m/s
----@field spd_fr {value: number} module front-right linear speed, m/s
----@field spd_rl {value: number} module rear-left linear speed, m/s
----@field spd_rr {value: number} module rear-right linear speed, m/s
+---@field trv_fl {radian: number}? module front-left wheel angle, rad since boot
+---@field trv_fr {radian: number}? module front-right wheel angle, rad since boot
+---@field trv_rl {radian: number}? module rear-left wheel angle, rad since boot
+---@field trv_rr {radian: number}? module rear-right wheel angle, rad since boot
+---@field spd_fl {value: number} module front-left wheel rate, rad/s
+---@field spd_fr {value: number} module front-right wheel rate, rad/s
+---@field spd_rl {value: number} module rear-left wheel rate, rad/s
+---@field spd_rr {value: number} module rear-right wheel rate, rad/s
+---@field cfgr_fl {value: integer[]}? front-left config reply { id, numerator, denominator }
+---@field cfgr_fr {value: integer[]}? front-right config reply { id, numerator, denominator }
+---@field cfgr_rl {value: integer[]}? rear-left config reply { id, numerator, denominator }
+---@field cfgr_rr {value: integer[]}? rear-right config reply { id, numerator, denominator }
 
 ---@class CartCyphalOutput
----@field cmd_fl {value: number}? front-left target speed, normalized -1..1 of the wheel's full-scale speed
----@field cmd_fr {value: number}? front-right target speed, normalized -1..1 of the wheel's full-scale speed
----@field cmd_rl {value: number}? rear-left target speed, normalized -1..1 of the wheel's full-scale speed
----@field cmd_rr {value: number}? rear-right target speed, normalized -1..1 of the wheel's full-scale speed
+---@field cmd_fl {value: number}? front-left target wheel rate, rad/s
+---@field cmd_fr {value: number}? front-right target wheel rate, rad/s
+---@field cmd_rl {value: number}? rear-left target wheel rate, rad/s
+---@field cmd_rr {value: number}? rear-right target wheel rate, rad/s
 ---@field dir_fl {value: number}? front-left open-loop voltage, V
 ---@field dir_fr {value: number}? front-right open-loop voltage, V
 ---@field dir_rl {value: number}? rear-left open-loop voltage, V

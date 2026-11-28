@@ -60,9 +60,9 @@ local TEXT = {
         en = "service {} ({})",
         ru = "сервис {} ({})",
     },
-    status_readback_serial_only = {
-        en = "the cart keeps its own record; read-back is a serial command",
-        ru = "пульт ведёт свою запись; чтение — команда serial",
+    status_reading = {
+        en = "reading the values back from the module…",
+        ru = "читаю значения из модуля…",
     },
     status_enable_cart = {
         en = "enable is owned by the cart; a wheel command energizes the module",
@@ -77,8 +77,8 @@ local TEXT = {
         ru = "serial-канал управляет тем модулем, к которому подключён",
     },
     status_target = {
-        en = "{}: target {:.3f} m/s   actual {:.3f} m/s",
-        ru = "{}: задание {:.3f} м/с   факт {:.3f} м/с",
+        en = "{}: target {:.3f} rad/s   actual {:.3f} rad/s",
+        ru = "{}: задание {:.3f} рад/с   факт {:.3f} рад/с",
     },
     status_stopped = {
         en = "{}: stop organ engaged (cart parked)",

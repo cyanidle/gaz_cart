@@ -142,7 +142,6 @@ Item {
                         titleText: Tr.t("cfg_axis_speed")
                         labelFormat: "%.2f"
                     }
-
                     LineSeries {
                         id: actSeries
                         name: Tr.t("series_actual")
@@ -191,38 +190,7 @@ Item {
                         [tgtWheelBox.currentText, v])
                 }
             }
-            Label { text: Tr.t("unit_m_s"); color: "#888" }
-            Item { Layout.fillWidth: true }
-        }
-
-        // ---- Direct voltage row (open-loop, bring-up) ---------------------
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            Label { text: Tr.t("tune_direct_voltage") }
-            ComboBox {
-                id: dirWheelBox
-                objectName: "dirWheelBox"
-                model: wheelChoices
-                textRole: "name"
-                valueRole: "id"
-                Layout.preferredWidth: 60
-            }
-            TextField {
-                id: dirField
-                objectName: "dirField"
-                Layout.preferredWidth: 90
-                text: "0.0"
-                selectByMouse: true
-                onAccepted: {
-                    var v = Num.of(text)
-                    if (isNaN(v)) return
-                    model.send({ action: "direct", wheel: dirWheelBox.currentValue, value: v })
-                    statusLabel.text = Tr.tf("cfg_direct_status",
-                        [dirWheelBox.currentText, v])
-                }
-            }
-            Label { text: Tr.t("unit_v"); color: "#888" }
+            Label { text: Tr.t("unit_rad_s"); color: "#888" }
             Item { Layout.fillWidth: true }
         }
 

@@ -16,8 +16,9 @@ Item {
     id: root
 
     property var model
-    // Full scale a normalized 1.0 means (config id 16, read back on serial).
-    property real maxSpeedMps: model.max_speed_mps ? model.max_speed_mps : 0.5
+    // Full scale of the target-speed slider, wheel rad/s (the module clamps to
+    // what its own rail can regulate).
+    property real targetMax: model.target_max_rad_s ? model.target_max_rad_s : 5.0
     property real maxVoltage: model.max_voltage ? model.max_voltage : 10.0
     property real minVoltage: model.min_voltage ? model.min_voltage : -10.0
     property bool diagnostics: model.diagnostics === true
@@ -55,7 +56,7 @@ Item {
         model.ensure("params")
         model.ensure("diag")
         model.ensure("status")
-        model.ensure("max_speed_mps")
+        model.ensure("target_max_rad_s")
         model.ensure("max_voltage")
         model.ensure("min_voltage")
         model.ensure("wheels")
@@ -82,11 +83,11 @@ Item {
         interval: 40; running: true; repeat: true
         onTriggered: {
             var d = model.diag
-            if (!d || (d.tgt_m_s === undefined && d.act_m_s === undefined)) return
+            if (!d || (d.tgt_rad_s === undefined && d.act_rad_s === undefined)) return
             lastSample = d.t_ms !== undefined ? d.t_ms : lastSample + 1
             chartTime += 0.04
-            tgtSeries.append(chartTime, d.tgt_m_s || 0)
-            actSeries.append(chartTime, d.act_m_s || 0)
+            tgtSeries.append(chartTime, d.tgt_rad_s || 0)
+            actSeries.append(chartTime, d.act_rad_s || 0)
             if (root.diagnostics) {
                 iqSeries.append(chartTime, d.iq || 0)
                 uqSeries.append(chartTime, d.uq || 0)
@@ -164,18 +165,6 @@ Item {
                 color: "#333"
             }
             Item { Layout.fillWidth: true }
-            Label {
-                objectName: "fullScaleLabel"
-                // On serial this is the module's own read-back of config id 16,
-                // so writing that id keeps the hint honest. Over CAN the cart
-                // maps a normalized wheel command with its own constant and
-                // nothing is read back, so the hint names the cart scale.
-                text: Tr.tf(root.transport === "serial" ? "tune_fullscale_serial"
-                                                        : "tune_fullscale_can",
-                            root.maxSpeedMps.toFixed(3))
-                color: "#888"
-                font.pixelSize: 11
-            }
             LangSwitch { model: root.model; Layout.leftMargin: 12 }
         }
 
@@ -303,16 +292,16 @@ Item {
                 id: tgtSlider
                 objectName: "tgtSlider"
                 Layout.fillWidth: true
-                // Normalized: -1..1 of the module's full-scale wheel speed.
-                from: -1; to: 1
-                stepSize: 0.01
+                // Wheel speed the module regulates, rad/s; the module clamps to
+                // what its own rail can deliver.
+                from: -root.targetMax; to: root.targetMax
+                stepSize: 0.05
                 value: 0
                 snapMode: Slider.SnapAlways
                 property double lastSend: 0
                 function send() {
                     root.model.send({ target: value })
-                    statusLabel.text = Tr.tf("tune_target_status",
-                        [value.toFixed(3), (value * root.maxSpeedMps).toFixed(3)])
+                    statusLabel.text = Tr.tf("tune_target_status", value.toFixed(3))
                 }
                 onMoved: {
                     var now = Date.now()
@@ -330,14 +319,14 @@ Item {
                 onAccepted: {
                     var v = Num.of(text)
                     if (isNaN(v)) return
-                    tgtSlider.value = Math.max(-1, Math.min(1, v))
+                    tgtSlider.value = Math.max(-root.targetMax, Math.min(root.targetMax, v))
                     tgtSlider.send()
                 }
             }
             Label {
-                objectName: "tgtMpsLabel"
+                objectName: "tgtUnitLabel"
                 Layout.preferredWidth: root.rowUnitWidth
-                text: (tgtSlider.value * root.maxSpeedMps).toFixed(3) + " " + Tr.t("unit_m_s")
+                text: Tr.t("unit_rad_s")
                 elide: Text.ElideRight
                 color: "#888"
             }

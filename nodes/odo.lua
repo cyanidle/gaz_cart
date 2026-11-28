@@ -1,10 +1,11 @@
 -- =============================================================================
 --  Odometry + wheel-tuning node.
 --
---  Integrates diff-drive odometry from the per-wheel absolute travel, streams
---  chart + odom telemetry to the WheelConfig tab, and applies its config /
---  speed / direct-voltage commands. Talks to the GUI through cfg.model — a
---  branch() worker namespaced under "odo" (the WheelConfig model branch key in
+--  Integrates diff-drive odometry from the per-wheel travel (metres, derived
+--  from the module's wheel-angle topic through the cart's wheel radius),
+--  streams chart + odom telemetry to the WheelConfig tab, and applies its
+--  config / speed commands. Talks to the GUI through cfg.model — a branch()
+--  worker namespaced under "odo" (the WheelConfig model branch key in
 --  Main.qml).
 -- =============================================================================
 
@@ -12,17 +13,16 @@ local Odometry = require "mods.odometry"
 local socket   = require "socket"
 
 -- No wheel of this cart can cover more than this in one odometry period, so a
--- larger step is a discontinuity (a module rebooted and restarted its travel).
+-- larger step is a discontinuity (a module rebooted and restarted its angle).
 local MAX_WHEEL_SPEED = 5.0  -- m/s
 
 ---@class OdoConfig
 ---@field model Pipable<OdoGuiTelemetry, OdoGuiCommand> GUI node: emits telemetry, receives commands
 ---@field track_width number distance between left and right wheels, m
----@field wheels fun(): table<string, {tgt: number, act: number}> per-wheel target + actual linear speed, m/s
+---@field wheels fun(): table<string, {tgt: number, act: number}> per-wheel target + actual speed, wheel rad/s
 ---@field travel fun(): table<string, number> per-wheel absolute travel since the module booted, m
----@field set_speed fun(wheel: string?, value: number) closed-loop speed target, m/s
+---@field set_speed fun(wheel: string?, value: number) closed-loop speed target, wheel rad/s
 ---@field set_config fun(wheel: string?, id: integer, value: number) push one runtime config value
----@field direct_voltage fun(wheel: string?, volts: number) open-loop voltage, V
 ---@field odo_period_ms integer? odometry integration period (default 20)
 ---@field telem_period_ms integer? telemetry stream period (default 100)
 ---@field wheel_travel_stddev number? per-wheel travel 1-sigma uncertainty, m per period
@@ -72,9 +72,6 @@ return function(cfg)
         end
         if msg.action == "set_speed" then
             cfg.set_speed(msg.wheel, tonumber(msg.value) or 0.0)
-        end
-        if msg.action == "direct" then
-            cfg.direct_voltage(msg.wheel, tonumber(msg.value) or 0.0)
         end
     end)
 

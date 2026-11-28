@@ -10,7 +10,7 @@
 ---@class TeleopConfig
 ---@field model Pipable<any, TeleopGuiCommand> GUI node: receives normalized twist commands
 ---@field drive fun(v: number, omega: number) body twist sink, normalized -1..1 (v forward, omega yaw)
----@field wheel fun(wheel: string?, v: number)? single-wheel bench sink, normalized wheel speed
+---@field wheel fun(wheel: string?, fraction: number)? single-wheel bench sink, fraction of the cart's top wheel rate
 
 ---Wire the teleop node.
 ---@param cfg TeleopConfig

@@ -1,7 +1,13 @@
+-- Quick manual check of the speed-command path on real modules: publishes a
+-- wheel-rate command (rad/s) on port 4000+node id at 10 Hz and alternates
+-- one-second +rate, zero, -rate, zero phases. The zero phase is what rearms
+-- the six-step stall recovery (see firmware/README.md), which is why the
+-- cadence is one second per phase. The module clamps the target to what its
+-- own rail can regulate.
+
 local PORT = {
-    linear_speed = 7300,  -- module -> Pi, m/s
-    speed_cmd    = 4000,  -- Pi -> module, normalized wheel speed, -1..1
-    direct_cmd   = 4050,  -- Pi -> module, open-loop voltage (V)
+    speed_cmd    = 4000,  -- Pi -> module, wheel speed (rad/s)
+    direct_cmd   = 4050,  -- Pi -> module, open-loop voltage (V), bench debug only
     config       = 4100,  -- Pi -> module, { id, num, den }
 }
 
@@ -38,13 +44,13 @@ on_shutdown(function ()
 end)
 
 local dir = 0
-local scale = 0.6
+local rate = 1.2
 local target = 0
 each(1000, function ()
     if dir == 0 then
-        target = scale
+        target = rate
     elseif dir == 2 then
-        target = -scale
+        target = -rate
     else
         target = 0
     end

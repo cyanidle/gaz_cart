@@ -1,9 +1,13 @@
 # Full-scale hold, both directions — the stutter hunt.
 #
-# Holds the drive at its commanded maximum (normalized 1.0 = the module's full
-# scale, `G16`) in each direction with the loop trace armed, and reports the
-# counters before and after each hold. The stutter is more reliable the faster
-# the wheel turns, so this is the run to graph:
+# Holds the drive above its rail ceiling in each direction (the module clamps
+# the target to what its rail can regulate and reports it, so the hold runs at
+# the maximum the drive can actually reach — the old normalized T1.0 through
+# the module's then-configured 0.5 m/s full scale and 0.16 m radius, kept so
+# the runs stay comparable with the recorded bench history) with the loop
+# trace armed, and reports the counters before and after each hold. The
+# stutter is more reliable the faster the wheel turns, so this is the run to
+# graph:
 #
 #   python3 debug/bench.py script debug/bench_maxspeed_hold.txt
 #
@@ -24,17 +28,17 @@
 > E1
 @ 1.0
 
-> T1.0
+> T3.125
 ? 10.0
 > K
 @ 0.5
 
-> T-1.0
+> T-3.125
 ? 10.0
 > K
 @ 0.5
 
-> T1.0
+> T3.125
 ? 8.0
 > K
 @ 0.5

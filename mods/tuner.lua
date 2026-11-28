@@ -4,7 +4,10 @@
 --  The same parameter form, drive controls and charts drive
 --    serial  a single module over its USART2 bench channel (Serial worker), and
 --    can     the cart over its service websocket (cart.lua, port 6081), which
---            forwards config writes to the modules on the Cyphal config topic.
+--            forwards config writes to the modules on the Cyphal config topic
+--            and the module's config replies back, so value read-back works on
+--            both transports (over CAN a read rides the config-write path with
+--            the magic value mods/config_defs.lua names).
 --
 --  Entry points: gui.lua (the cart GUI, `can` by default and `serial=<port>`
 --  for a module on the bench) and debug/tune.lua (serial bench launcher). Both
@@ -14,16 +17,14 @@
 --
 --  View contract (qml/Tuner.qml reads these model keys):
 --    params          array ordered by config id, each with its hover help
---    max_speed_mps   full scale a normalized 1.0 means: read back from the
---                    module (config id 16) on serial, the cart's own constant
---                    on CAN, where nothing is read back
---    wheel_diameter_m, max_voltage, min_voltage, wheel, wheels, transport
+--    target_max_rad_s full scale of the target-speed slider, wheel rad/s
+--    max_voltage, min_voltage, wheel, wheels, transport
 --    diagnostics     true when per-phase telemetry exists (serial only)
 --    can_enable      true when the bridge enable can be commanded (serial)
 --    readback        true when the values shown were read from the module
 --    status          one line of text for the bottom bar
---    diag            { tgt_m_s, act_m_s, iq, uq, ud, im, bus, t_ms } — latest
---                    sample; ud/im/t_ms only exist on the `V1` serial line
+--    diag            { tgt_rad_s, act_rad_s, iq, uq, ud, im, bus, t_ms } —
+--                    latest sample; ud/im/t_ms only exist on the `V1` serial line
 --
 --  A second window (qml/DiagWindow.qml → qml/Diag.qml) rides on the same model,
 --  opened by the tuner's Diagnostics button — created on the first press, raised
@@ -58,6 +59,11 @@ local FAULT_NAMES = {
 
 -- The service channel addresses one wheel of a four-module cart.
 local CAN_WHEELS = { "fl", "fr", "rl", "rr" }
+
+-- Full scale of the target-speed slider, wheel rad/s. The cart's own top wheel
+-- rate is MAX_LIN_SPD / radius (~1.5 rad/s); the headroom covers a module
+-- clamped by its own rail ceiling rather than by the cart.
+local TARGET_MAX_RAD_S = 5.0
 
 -- How many of the module's own output lines the diagnostics window keeps. A
 -- loop-trace dump alone is a few hundred lines, so the scrollback holds more
@@ -97,13 +103,16 @@ end
 local function build_params()
     local params = {}
     for key, def in pairs(config_defs) do
-        local help = assert(tuner_help.params[key], "no tuner help for config id " .. def.id)
-        params[#params + 1] = {
-            key = key, id = def.id, label = i18n.label(def), unit = i18n.unit(def),
-            min = def.min, max = def.max, step = def.step,
-            value = def.default,
-            help = { what = i18n.help(help), chart = help.chart, role = help.role },
-        }
+        -- the table also carries the READ_REQUEST_* protocol constants
+        if type(def) == "table" then
+            local help = assert(tuner_help.params[key], "no tuner help for config id " .. def.id)
+            params[#params + 1] = {
+                key = key, id = def.id, label = i18n.label(def), unit = i18n.unit(def),
+                min = def.min, max = def.max, step = def.step,
+                value = def.default,
+                help = { what = i18n.help(help), chart = help.chart, role = help.role },
+            }
+        end
     end
     table.sort(params, function(a, b) return a.id < b.id end)
     return params
@@ -125,14 +134,14 @@ function Tuner.new(opts)
     end
     self.vmax = opts.vmax or 10.0
     assert(self.vmax > 0, "vmax must be positive")
+    self.target_max = opts.target_max or TARGET_MAX_RAD_S
+    assert(self.target_max > 0, "target_max must be positive")
 
     self.params = build_params()
     self.by_id = {}
     for _, param in ipairs(self.params) do
         self.by_id[param.id] = param
     end
-    self.max_speed_m_s = config_defs.max_speed.default
-    self.wheel_diameter_m = config_defs.wheel_diameter.default
     self.on_config_sent = opts.on_config_sent
     self.on_lang = opts.on_lang
 
@@ -154,13 +163,12 @@ function Tuner.new(opts)
         wheel = self.wheel,
         wheels = self.wheels,
         params = self.params,
-        max_speed_mps = self.max_speed_m_s,
-        wheel_diameter_m = self.wheel_diameter_m,
+        target_max_rad_s = self.target_max,
         max_voltage = self.vmax,
         min_voltage = -self.vmax,
         diagnostics = self.transport == "serial",
         can_enable = self.transport == "serial",
-        readback = self.transport == "serial",
+        readback = true,
         status = i18n.text("status_connecting"),
         lang = i18n.lang,
     }
@@ -366,13 +374,6 @@ function Tuner:_set_value(id, value)
     local param = self.by_id[id]
     if not param then return end
     param.value = value
-    if id == config_defs.wheel_diameter.id then
-        self.wheel_diameter_m = value
-        self.view { wheel_diameter_m = value }
-    elseif id == config_defs.max_speed.id then
-        self.max_speed_m_s = value
-        self.view { max_speed_mps = value }
-    end
 end
 
 ---Commands the view sends; the transport decides how each one travels.
@@ -399,7 +400,7 @@ function Tuner:_on_view(msg)
     elseif msg.wheel ~= nil then
         self:_select_wheel(msg.wheel)
     elseif msg.target ~= nil then
-        self:_send_target(math.max(-1.0, math.min(1.0, msg.target)))
+        self:_send_target(math.max(-self.target_max, math.min(self.target_max, msg.target)))
     elseif msg.voltage ~= nil then
         self:_send_voltage(msg.voltage)
     elseif msg.enable ~= nil then
@@ -496,11 +497,10 @@ function Tuner:_on_serial_line(line)
         for key, value in line:gsub("^D ", ""):gmatch("([%a]+)=(-?[%d.]+)") do
             fields[key] = tonumber(value) or 0.0
         end
-        local radius = self.wheel_diameter_m * 0.5
         self.view {
             diag = {
-                tgt_m_s = fields.t or 0.0,
-                act_m_s = (fields.v or 0.0) * radius,
+                tgt_rad_s = fields.t or 0.0,
+                act_rad_s = fields.v or 0.0,
                 iq = fields.iq, uq = fields.uq, ud = fields.ud, im = fields.im,
                 bus = fields.b, t_ms = fields.n,
             },
@@ -518,11 +518,10 @@ function Tuner:_on_serial_line(line)
         for key, value in line:gsub("^S ", ""):gmatch("([%a]+)=(-?[%d.]+)") do
             fields[key] = tonumber(value) or 0.0
         end
-        local radius = self.wheel_diameter_m * 0.5
         self.view {
             diag = {
-                tgt_m_s = (fields.t or 0.0) * self.max_speed_m_s,
-                act_m_s = (fields.v or 0.0) * radius,
+                tgt_rad_s = fields.t or 0.0,
+                act_rad_s = fields.v or 0.0,
                 iq = fields.i,
             },
         }
@@ -561,25 +560,54 @@ function Tuner:_apply_read_back()
             changed = true
         end
     end
-    self.view {
-        params = self.params,
-        wheel_diameter_m = self.wheel_diameter_m,
-        max_speed_mps = self.max_speed_m_s,
-    }
+    if changed then self.view { params = self.params } end
     return changed
 end
 
+---Apply one config reply arriving over the service channel (a CAN read-back).
+---A reply for a wheel the operator has already left is dropped, and the
+---parameter list is re-pushed once the burst settles rather than per reply.
+---@param reply table { wheel, id, value }
+function Tuner:_on_service_config(reply)
+    -- a service-channel message is a lazy msgpack view (userdata), not a table
+    if type(reply) ~= "table" and type(reply) ~= "userdata" then return end
+    if reply.wheel ~= self.wheel then return end
+    local param = self.by_id[math.floor(tonumber(reply.id) or -1)]
+    local value = tonumber(reply.value)
+    if not param or value == nil then return end
+    self.values = self.values or {}
+    self.values[param.id] = value
+    param.value = value
+    if self.readback_push then return end
+    self.readback_push = true
+    after(200, function()
+        self.readback_push = false
+        if self.closing then return end
+        self.view { params = self.params }
+    end)
+end
+
 function Tuner:_read_back()
-    if self.transport ~= "serial" then
-        self:_status(i18n.text("status_readback_serial_only"))
+    self.values = {}
+    if self.transport == "serial" then
+        for _, param in ipairs(self.params) do
+            self.motor(("G%d"):format(param.id))
+        end
+        sleep(500)
+        self:_apply_read_back()
         return
     end
-    self.values = {}
+    -- Over CAN the read request rides the config-write path: the cart turns the
+    -- magic value into the magic numerator, the module answers on its
+    -- config-reply topic and cart.lua forwards the answer as { config = … },
+    -- which _on_service_config applies below as it arrives.
+    self:_status(i18n.text("status_reading"))
     for _, param in ipairs(self.params) do
-        self.motor(("G%d"):format(param.id))
+        self.client {
+            action = "config", wheel = self.wheel,
+            id = param.id, value = config_defs.READ_REQUEST_VALUE,
+        }
     end
-    sleep(500)
-    self:_apply_read_back()
 end
 
 function Tuner:_send_config(id, value)
@@ -587,7 +615,11 @@ function Tuner:_send_config(id, value)
         self.motor(("C%d:%s"):format(id, value))
     else
         self.client { action = "config", wheel = self.wheel, id = id, value = value }
-        if self.on_config_sent then self.on_config_sent(self.wheel, id, value) end
+        -- a read request is not a write: the GUI must not remember it, or the
+        -- replay at reconnect would send the magic value as a real parameter
+        if value ~= config_defs.READ_REQUEST_VALUE and self.on_config_sent then
+            self.on_config_sent(self.wheel, id, value)
+        end
         log.info("config id {} = {} -> {}", id, value, self.wheel)
     end
 end
@@ -633,7 +665,7 @@ end
 
 function Tuner:_open_can(opts)
     -- The service channel (cart.lua, port 6081) is the bench/diagnosis socket:
-    -- it accepts normalized single-wheel speed, direct voltage and config
+    -- it accepts single-wheel speed in rad/s, direct voltage and config
     -- writes, and publishes the per-wheel state snapshot.
     local url = assert(opts.url, "can transport needs the service websocket url")
     self.client = WebsocketClient { url = url, protocol = "msgpack" }
@@ -653,6 +685,10 @@ function Tuner:_open_can(opts)
         -- the recording of a CAN session is this snapshot stream, one JSON object
         -- per line, because the service channel carries nothing else
         self:_log_record(tostring(msg))
+        if msg.config then
+            self:_on_service_config(msg.config)
+            return
+        end
         local state = msg.state
         if not state then return end
         local wheels = state.wheels or {}
@@ -660,7 +696,7 @@ function Tuner:_open_can(opts)
         local tgt = wheel.tgt or 0.0
         local act = wheel.act or 0.0
         self.view {
-            diag = { tgt_m_s = tgt, act_m_s = act },
+            diag = { tgt_rad_s = tgt, act_rad_s = act },
             status = i18n.fmt("status_target", self.wheel, tgt, act),
         }
         if state.joystick and state.joystick.stopped then

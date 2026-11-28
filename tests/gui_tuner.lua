@@ -26,15 +26,22 @@ local stop_engaged = false
 local server = WebsocketServer { name = "fake_cart", port = PORT, protocol = "msgpack" }
 pipe(server, function(msg)
     -- a listener message is a lazy view (userdata), not a table: snapshot it
-    received[#received + 1] = json_decode(tostring(msg))
+    local cmd = json_decode(tostring(msg))
+    received[#received + 1] = cmd
     log.info("cart service <- {}", msg)
+    -- a magic config value is a read request: answer it like a module does,
+    -- with the live value on the config-reply path
+    if cmd.action == "config" and tonumber(cmd.value) == config_defs.READ_REQUEST_VALUE then
+        server { config = { wheel = cmd.wheel or "fl", id = cmd.id, value = 3.0 } }
+        return
+    end
     server {
         state = {
             wheels = {
-                fl = { tgt = 0.2, act = 0.18, travel = 1.0 },
-                fr = { tgt = 0.0, act = 0.0, travel = 0.0 },
-                rl = { tgt = 0.0, act = 0.0, travel = 0.0 },
-                rr = { tgt = 0.0, act = 0.0, travel = 0.0 },
+                fl = { tgt = 0.2, act = 0.18, angle = 1.0 },
+                fr = { tgt = 0.0, act = 0.0, angle = 0.0 },
+                rl = { tgt = 0.0, act = 0.0, angle = 0.0 },
+                rr = { tgt = 0.0, act = 0.0, angle = 0.0 },
             },
             joystick = { stopped = stop_engaged },
         },
@@ -78,7 +85,7 @@ assert(#qt:windows() == 1, "the tuner must open alone")
 qt:set_window("gaz_cart")
 
 assert(qt:find("paramrow_pid_kp"), "the tuner window has no parameter rows")
-assert(qt:find("paramrow_wheel_diameter"), "the tuner window has no parameter rows")
+assert(qt:find("paramrow_speed_ramp"), "the tuner window has no parameter rows")
 
 -- ---- service channel ---------------------------------------------------------
 assert(find_action("state"), "the tuner never asked the service channel for state")
@@ -145,7 +152,7 @@ assert(tostring(qt:prop("tuneWheelBox", "currentText")) == "fl", "the wheel sele
 
 -- ---- hover help on the parameter names --------------------------------------
 local seen = {}
-for _, key in ipairs({ "pid_kp", "pid_ki", "max_speed", "wheel_diameter", "oc_peak_a", "vel_lpf" }) do
+for _, key in ipairs({ "pid_kp", "pid_ki", "speed_ramp", "oc_peak_a", "vel_lpf", "torque_ramp" }) do
     assert(qt:find("paramlabel_" .. key), "no row for parameter " .. key)
     local text = hover("paramlabel_" .. key)
     assert(text == tuner_help.params[key].what.ru, "hover help drifted for " .. key)
@@ -203,7 +210,8 @@ qt:wait(400)
 local target = last_action_since(mark, "wheel")
 assert(target, "the target slider sent nothing")
 assert(target.wheel == "fl", "the target went to the wrong wheel")
-assert(target.v > 0.1 and target.v <= 1.0, "target out of range: " .. tostring(target.v))
+assert(target.v > 0.5 and target.v <= 5.0,
+    "target out of the rad/s slider range: " .. tostring(target.v))
 
 -- ---- config write ------------------------------------------------------------
 mark = #received
@@ -260,11 +268,31 @@ assert(math.abs(volts("from") + 8.3) < 1e-6,
     "a comma decimal lost its fraction in the voltage range field: " .. tostring(volts("from")))
 
 mark = #received
-type_into("paramfield_wheel_diameter", "0,5")
+type_into("paramfield_pid_kp", "2,5")
 local typed = last_action_since(mark, "config")
 assert(typed, "a typed parameter value sent no config write")
-assert(math.abs(typed.value - 0.5) < 1e-6,
+assert(math.abs(typed.value - 2.5) < 1e-6,
     "a comma decimal lost its fraction in a parameter field: " .. tostring(typed.value))
+
+-- ---- value read-back over CAN ------------------------------------------------
+-- A read rides the config-write path with the magic value; the module's answer
+-- comes back as { config = … } on the service channel and re-labels the rows.
+mark = #received
+qt:click_item("readbackBtn")
+qt:wait(600)
+local magic = 0
+for i = mark + 1, #received do
+    local msg = received[i]
+    if type(msg) == "table" and msg.action == "config"
+        and msg.value == config_defs.READ_REQUEST_VALUE then
+        magic = magic + 1
+    end
+end
+assert(magic > 0, "the read-back button sent no magic config writes")
+assert(magic >= 10, "expected one read request per parameter, got " .. magic)
+local read_kp = tonumber(tostring(qt:prop("param_pid_kp", "value")))
+assert(read_kp and math.abs(read_kp - 3.0) < 1e-6,
+    "the module's answer did not reach the parameter slider: " .. tostring(read_kp))
 
 if SHOTS then qt:screenshot(SHOTS .. "/gui_tuner_can.png") end
 print("gui_tuner: ok")

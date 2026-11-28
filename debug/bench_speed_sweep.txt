@@ -12,6 +12,13 @@
 #
 #   python3 debug/bench.py script debug/bench_speed_sweep.txt
 #
+# `T` is wheel rad/s. The values are the pre-rad/s sweep (T0.4..T1.0
+# normalized through the module's then-configured 0.5 m/s full scale and
+# 0.16 m radius = 1.25..3.125 rad/s), so the runs stay comparable with the
+# recorded bench history; the top holds sit at/above the ~2.2 rad/s rail
+# ceiling of the 18.5 V bench, so expect the `# target clamped` line and
+# steady points pinned at the ceiling (uq at the modulation limit).
+#
 # Wheel must be free (this spins it). V1 telemetry, then the holds; counters and
 # a trace dump at the end, then park.
 
@@ -24,22 +31,22 @@
 > E1
 @ 1.0
 
-> T0.4
+> T1.25
 ? 4.0
-> T0.6
+> T1.875
 ? 4.0
-> T0.8
+> T2.5
 ? 4.0
-> T1.0
+> T3.125
 ? 5.0
 
-> T-0.4
+> T-1.25
 ? 4.0
-> T-0.6
+> T-1.875
 ? 4.0
-> T-0.8
+> T-2.5
 ? 4.0
-> T-1.0
+> T-3.125
 ? 5.0
 
 > T0

@@ -112,6 +112,9 @@ do
 end
 
 local function remember(cmd)
+    -- the tuner's CAN read-back rides the config path with the magic value; it
+    -- is not a value the modules should be re-sent at reconnect
+    if tonumber(cmd.value) == config_defs.READ_REQUEST_VALUE then return end
     local id = math.floor(cmd.id)
     if cmd.wheel == "all" then
         -- an "all" write supersedes any per-wheel override of the same id
@@ -156,11 +159,13 @@ local tuner -- created below; the language switch reaches it through here
 local function config_params()
     local params = {}
     for key, c in pairs(config_defs) do
-        local all = saved["all:" .. c.id]
-        params[#params + 1] = {
-            key = key, id = c.id, label = i18n.label(c), unit = i18n.unit(c),
-            default = all and all.value or c.default,
-        }
+        if type(c) == "table" then
+            local all = saved["all:" .. c.id]
+            params[#params + 1] = {
+                key = key, id = c.id, label = i18n.label(c), unit = i18n.unit(c),
+                default = all and all.value or c.default,
+            }
+        end
     end
     table.sort(params, function(a, b) return a.id < b.id end)
     return params

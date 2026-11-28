@@ -18,6 +18,7 @@ assert(#i18n.langs == 2, "mods/i18n.lua must know exactly ru and en")
 local count = 0
 local kinds_used = {}
 for key, def in pairs(defs) do
+    if type(def) ~= "table" then goto continue end
     local entry = help.params[key]
     assert(entry, "no tuner help for config parameter '" .. key .. "'")
     assert(type(entry.what) == "table", key .. ": 'what' must map language -> text")
@@ -48,6 +49,7 @@ for key, def in pairs(defs) do
 
     kinds_used[entry.chart] = true
     count = count + 1
+    ::continue::
 end
 
 for key in pairs(help.params) do
@@ -71,7 +73,9 @@ for kind in pairs(help.kinds) do
 end
 
 local defs_count = 0
-for _ in pairs(defs) do defs_count = defs_count + 1 end
+for _, def in pairs(defs) do
+    if type(def) == "table" then defs_count = defs_count + 1 end
+end
 assert(count == defs_count,
     ("expected %d help entries, got %d"):format(defs_count, count))
 

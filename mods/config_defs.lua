@@ -12,32 +12,26 @@
 --
 --  **The `id`s MUST stay in sync with the `ConfigId` enum in
 --  firmware/App/config_ids.h** (tests/config_defs.lua checks that they are).
---  `default`/`min`/`max`/`step` only drive the GUI.
+--  `default`/`min`/`max`/`step` only drive the GUI. Ids never shift on the wire:
+--  slot 0 (the retired wheel diameter) stays a hole, so an old EEPROM record or
+--  a stale client cannot silently re-target another parameter.
 --
 --  **The gain units follow the backend's regulator, not the wire.**  The module
---  façade converts m/s <-> rad/s with the wheel radius at its edge, so the
---  velocity loop itself runs on shaft angular velocity and its gains are
---  A/(rad/s), A/(rad/s·s) and A·s/(rad/s) on the FOC builds — SimpleFOC is the
---  compiled default and regulates a q-current; the six-step build interprets
---  the same numbers as V-based gains instead.  A gain expressed per m/s would
---  need a per-wheel-radius conversion the module does not do — see "CAN config
---  coverage" in firmware/README.md.  The numbers are therefore gain-per-rad/s,
---  and this table tracks the SimpleFOC bench tuning in motor_tuning.h (a
---  six-step build compiles its own V-based defaults, so a factory-fresh
---  six-step module reports different numbers until this table is sent to it).
---  A wheel's EEPROM record overrides these defaults until edited here.
+--  is a wheel-rate drive: the velocity loop runs on wheel angular velocity and
+--  its gains are A/(rad/s), A/(rad/s·s) and A·s/(rad/s) on the FOC builds —
+--  SimpleFOC is the compiled default and regulates a q-current; the six-step
+--  build interprets the same numbers as V-based gains instead.  This table
+--  tracks the SimpleFOC bench tuning in motor_tuning.h (a six-step build
+--  compiles its own V-based defaults, so a factory-fresh six-step module
+--  reports different numbers until this table is sent to it).  A wheel's EEPROM
+--  record overrides these defaults until edited here.
 --
---  The wheel-diameter default mirrors the compiled-in `BOOT_WHEEL_RADIUS_M * 2`
---  in firmware/App/app.cpp.
+--  Non-table members below (READ_REQUEST_VALUE) are protocol constants, not
+--  parameters: iterate with a type guard.
 -- =============================================================================
 
-return {
+local defs = {
     -- tests/tuner_help.lua requires label_ru/unit_ru beside every label/unit.
-    wheel_diameter = {
-        id = 0, label = "Wheel diameter", label_ru = "Диаметр колеса",
-        unit = "m", unit_ru = "м",
-        default = 0.32, min = 0.01, max = 1.0, step = 0.005,
-    },
     pid_kp         = {
         id = 1, label = "Velocity Kp", label_ru = "Kp скорости",
         unit = "A/(rad/s)", unit_ru = "А/(рад/с)",
@@ -70,7 +64,7 @@ return {
     -- (9..11) only take effect on the SimpleFOC build — the six-step keeps its
     -- hall-progress watchdog, which the guard's stall timer would pre-empt.
     -- A stall window of 0 disables the stall check. These values are persisted
-    -- in the module EEPROM (config record version 5).
+    -- in the module EEPROM (config record version 6).
     oc_peak_a      = {
         id = 5, label = "OC peak level", label_ru = "Пиковый переток",
         unit = "A", unit_ru = "А",
@@ -115,7 +109,7 @@ return {
     -- brake current (15) is the ceiling for a torque that opposes the measured
     -- rotation — the regen limit on a supply that cannot sink it, where 0
     -- leaves a moving wheel to coast. These are persisted in the module EEPROM
-    -- (config record version 5) like the ids above.
+    -- (config record version 6) like the ids above.
     vel_lpf        = {
         id = 12, label = "Velocity LPF", label_ru = "ФНЧ скорости",
         unit = "s", unit_ru = "с",
@@ -123,8 +117,8 @@ return {
     },
     speed_ramp     = {
         id = 13, label = "Speed ramp", label_ru = "Разгон скорости",
-        unit = "m/s²", unit_ru = "м/с²",
-        default = 0.75, min = 0.05, max = 5,   step = 0.05,
+        unit = "rad/s²", unit_ru = "рад/с²",
+        default = 5.0,  min = 0.05, max = 20,   step = 0.05,
     },
     torque_ramp    = {
         id = 14, label = "Torque ramp", label_ru = "Разгон момента",
@@ -136,16 +130,14 @@ return {
         unit = "A", unit_ru = "А",
         default = 2.2,  min = 0,    max = 8,    step = 0.1,
     },
-
-    -- Full-scale wheel speed (id 16): every speed command is normalized, -1..1,
-    -- and the module scales it with this value. The unit is m/s at the wheel.
-    -- The firmware derives its own boot value from the drive's EMF constant and
-    -- the live modulation ceiling, and clamps every command to that ceiling, so
-    -- neither this table nor a stored EEPROM value can ask for a speed the
-    -- drive has no voltage to regulate.
-    max_speed      = {
-        id = 16, label = "Max wheel speed", label_ru = "Макс. скорость колеса",
-        unit = "m/s", unit_ru = "м/с",
-        default = 0.50, min = 0.01, max = 2.0, step = 0.005,
-    },
 }
+
+-- A config write whose numerator is READ_REQUEST_NUM (the integer this value
+-- rounds to on the wire) is not applied: the module answers it with the current
+-- value of that id on its config-reply topic (4150 + node id). Kept in step
+-- with CFG_READ_REQUEST_NUM / CFG_READ_REQUEST_VALUE in
+-- firmware/App/config_ids.h; tests/config_defs.lua checks the sync.
+defs.READ_REQUEST_NUM = -999999
+defs.READ_REQUEST_VALUE = -999999.0
+
+return defs

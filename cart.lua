@@ -32,15 +32,17 @@ local SERVICE_PORT  = 6081     -- diagnostic/control websocket (nodes/service.lu
 local SEND_DEFAULTS = false    -- push config_defs defaults to every module at boot
 local TELEOP_MODE   = "auto"   -- "auto": joystick when it reports, else the GUI keyboard
 local TRACK_WIDTH   = 0.44     -- distance between left and right wheels, m
+local WHEEL_RADIUS  = 0.34     -- wheel radius, m: the one place the cart knows it
 local ODO_PERIOD_MS = 20       -- odometry integration period
 local TELEM_PERIOD_MS = 100    -- chart telemetry stream period
--- Full-scale speeds. A wheel module takes a NORMALIZED -1..1 command and maps
--- it onto its own configured full-scale speed (config id 16), so the cart's top
--- speed is that module value: one place (config_defs) instead of two, and a
--- wheel command past it is clamped by the module rather than by a stale
--- constant here. The turn limit follows from the track width at that speed.
-local MAX_LIN_SPD  = config_defs.max_speed.default  -- m/s at full forward command (v = 1.0)
+-- Full-scale speeds. Wheel modules take a wheel-rate command in rad/s and clamp
+-- it to what their own rail can regulate, so the cart's top speed lives here
+-- alone: it maps the normalized -1..1 twist sources onto linear m/s, and the
+-- per-wheel command follows as (m/s / WHEEL_RADIUS). The turn limit follows
+-- from the track width at that speed.
+local MAX_LIN_SPD  = 0.5    -- m/s at full forward command (v = 1.0)
 local MAX_ROT_SPD  = 2 * MAX_LIN_SPD / TRACK_WIDTH  -- rad/s at full turn command (omega = 1.0)
+local MAX_WHEEL_RAD_S = MAX_LIN_SPD / WHEEL_RADIUS  -- rad/s a normalized 1.0 wheel command means
 local JOYSTICK     = "/dev/hidraw0"     -- hidraw node of the URCJ, e.g. "/dev/hidraw5"; nil = no joystick
 local SIM_START_X  = 0.5     -- initial sim robot x, m
 local SIM_START_Y  = 0.5     -- initial sim robot y, m
@@ -70,13 +72,14 @@ local NAV_WORKERS = {
 -- wheel names used throughout the script; values are Cyphal node ids.
 local WHEELS = { fl = 4, fr = 1, rl = 3, rr = 2 }
 
--- Cyphal port bases (see CLAUDE.md / app.cpp). Per-module port = base + node id.
+-- Cyphal port bases (see AGENTS.md / app.cpp). Per-module port = base + node id.
 local PORT = {
-    travel       = 7100,  -- module -> Pi, accumulated wheel travel, m
-    linear_speed = 7300,  -- module -> Pi, m/s
-    speed_cmd    = 4000,  -- Pi -> module, normalized wheel speed, -1..1
-    direct_cmd   = 4050,  -- Pi -> module, open-loop voltage (V)
-    config       = 4100,  -- Pi -> module, { id, num, den }
+    angle         = 7100,  -- module -> Pi, accumulated wheel angle since boot, rad
+    velocity      = 7200,  -- module -> Pi, wheel angular velocity, rad/s
+    speed_cmd     = 4000,  -- Pi -> module, wheel speed command, rad/s
+    direct_cmd    = 4050,  -- Pi -> module, open-loop voltage (V), bench debug only
+    config        = 4100,  -- Pi -> module, { id, num, den }
+    config_reply  = 4150,  -- module -> Pi, { id, num, den } answering a read request
 }
 
 -- The values a wheel boots with are mods/config_defs.lua's defaults: the same
@@ -88,16 +91,17 @@ local PORT = {
 -- The wheel modules transmit Cyphal over CAN FD (see firmware/Src/fdcan.c:
 -- FDCAN_FRAME_FD_BRS, 1 Mbit nominal / 8 Mbit data). A classic socket silently
 -- drops FD frames — the modules' telemetry then looks dead while their heartbeats
--- (classic, from this Pi) still arrive — so can_fd is what makes 7100/7300 real.
+-- (classic, from this Pi) still arrive — so can_fd is what makes 7100/7200 real.
 local can = CAN { plugin = "socketcan", device = CAN_DEVICE, can_fd = true }
 
 local subscribe, publish = {}, {}
 for w, nid in pairs(WHEELS) do
-    subscribe["trv_" .. w] = { type = "uavcan.si.unit.length.Scalar.1.0",    port = PORT.travel       + nid }
-    subscribe["spd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.linear_speed + nid }
-    publish  ["cmd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.speed_cmd    + nid }
-    publish  ["dir_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.direct_cmd   + nid }
-    publish  ["cfg_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0", port = PORT.config       + nid }
+    subscribe["trv_" .. w] = { type = "uavcan.si.unit.angle.Scalar.1.0",        port = PORT.angle        + nid }
+    subscribe["spd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.velocity     + nid }
+    subscribe["cfgr_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0",  port = PORT.config_reply + nid }
+    publish  ["cmd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.speed_cmd    + nid }
+    publish  ["dir_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.direct_cmd   + nid }
+    publish  ["cfg_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0",   port = PORT.config       + nid }
 end
 
 ---@type Worker<CartCyphalInput, CartCyphalOutput>
@@ -108,32 +112,25 @@ local cyphal = Cyphal {
     publish   = publish,
 }
 
--- latest wheel linear velocity (m/s), refreshed from Cyphal
+-- latest wheel angular velocity (rad/s), refreshed from Cyphal
 local wheel_v = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
--- latest absolute wheel travel (m since the module booted), refreshed from Cyphal
-local wheel_travel = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
+-- latest absolute wheel angle (rad since the module booted), refreshed from Cyphal
+local wheel_angle = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
 for w in pairs(WHEELS) do
     on(cyphal, "spd_" .. w, function(msg)
         wheel_v[w] = msg.value or 0.0
     end)
     on(cyphal, "trv_" .. w, function(msg)
-        wheel_travel[w] = msg.meter or 0.0
+        wheel_angle[w] = msg.radian or 0.0
     end)
 end
 
 -- ---- Driving ---------------------------------------------------------------
 
--- Per-wheel speed targets (m/s), set by the GUI or programmatically. They stay
--- physical here — odometry, the GUI charts and the service channel speak m/s —
--- and are normalized once, at the Cyphal publish boundary below.
+-- Per-wheel speed targets (wheel rad/s), set by the GUI or programmatically.
+-- The module clamps whatever arrives to the rate its own rail can regulate, so
+-- no limiter is duplicated here.
 local wheel_tgt = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
-
---- Normalize a wheel's m/s target for the module: -1..1 of its full-scale speed.
-local function wheel_command(wheel_m_s)
-    local full_scale = config_defs.max_speed.default
-    local normalized = full_scale > 0 and (wheel_m_s / full_scale) or 0.0
-    return math.max(-1.0, math.min(1.0, normalized))
-end
 
 -- Set by the drive arbiter below: while the joystick's stop organ is engaged
 -- the per-wheel debug paths refuse to spin the motors too.
@@ -141,7 +138,7 @@ local stop_engaged = false
 
 --- Set target speed for one wheel or all four, and publish to Cyphal.
 ---@param wheel string? wheel name ("fl".."rr") or "all"
----@param value number physical target wheel speed, m/s — normalized once here
+---@param value number target wheel speed, rad/s
 local function set_speed(wheel, value)
     if stop_engaged and value ~= 0 then
         log.warn("set_speed {} ignored: the joystick stop organ gates the wheels", value)
@@ -151,13 +148,13 @@ local function set_speed(wheel, value)
     if not wheel or wheel == "all" then
         for w in pairs(WHEELS) do
             wheel_tgt[w] = value
-            msg["cmd_" .. w] = { value = wheel_command(value) }
+            msg["cmd_" .. w] = { value = value }
         end
     else
         wheel_tgt[wheel] = value
-        msg["cmd_" .. wheel] = { value = wheel_command(value) }
+        msg["cmd_" .. wheel] = { value = value }
     end
-    log.info("set_speed {} -> {}", value, wheel or "all")
+    log.info("set_speed {} rad/s -> {}", value, wheel or "all")
     cyphal(msg)
 end
 
@@ -176,8 +173,8 @@ local sim_odo = Odometry.new {
 sim_odo:reset { x = SIM_START_X, y = SIM_START_Y, theta = 0, timestamp = sim_last_t }
 
 -- Mock encoders: commanded wheel speeds integrate into the same absolute
--- per-wheel travel the modules report, so both paths feed odometry identically.
-local sim_travel = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
+-- per-wheel angle the modules report, so both paths feed odometry identically.
+local sim_angle = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
 
 -- The wheels themselves, reachable only through the source arbiter below.
 local hw_drive
@@ -194,12 +191,14 @@ if SIM then
         if dt > 0.5 then dt = 0.05 end
         local d = {}
         for w in pairs(WHEELS) do
+            -- DiffDrive works in body m/s; the wheel state speaks wheel rad/s
+            local rate = wheel[w] / WHEEL_RADIUS
             d[w] = wheel[w] * dt
-            sim_travel[w] = sim_travel[w] + d[w]
+            sim_angle[w] = sim_angle[w] + rate * dt
             -- Mocked modules: ideal motors, so the tuning chart and the wheel
             -- telemetry show what the cart was asked for instead of nothing.
-            wheel_tgt[w] = wheel[w]
-            wheel_v[w] = wheel[w]
+            wheel_tgt[w] = rate
+            wheel_v[w] = rate
         end
         sim_odo:update(d.fl, d.fr, d.rl, d.rr, dt, now)
     end
@@ -208,18 +207,22 @@ else
         local wheel = DiffDrive.wheels(v, omega, {
             track_width = TRACK_WIDTH, max_linear = MAX_LIN_SPD, max_angular = MAX_ROT_SPD,
         })
-        wheel_tgt.fl, wheel_tgt.rl = wheel.fl, wheel.rl
-        wheel_tgt.fr, wheel_tgt.rr = wheel.fr, wheel.rr
+        -- The twist sources are normalized; DiffDrive turns them into physical
+        -- body m/s, and the command crosses the wire as wheel rad/s.
+        wheel_tgt.fl, wheel_tgt.rl = wheel.fl / WHEEL_RADIUS, wheel.rl / WHEEL_RADIUS
+        wheel_tgt.fr, wheel_tgt.rr = wheel.fr / WHEEL_RADIUS, wheel.rr / WHEEL_RADIUS
         cyphal {
-            cmd_fl = { value = wheel_command(wheel.fl) },
-            cmd_rl = { value = wheel_command(wheel.rl) },
-            cmd_fr = { value = wheel_command(wheel.fr) },
-            cmd_rr = { value = wheel_command(wheel.rr) },
+            cmd_fl = { value = wheel_tgt.fl },
+            cmd_rl = { value = wheel_tgt.rl },
+            cmd_fr = { value = wheel_tgt.fr },
+            cmd_rr = { value = wheel_tgt.rr },
         }
     end
 end
 
---- Open-loop voltage to one wheel ("fl".."rr") or "all", for bring-up / tuning.
+--- Open-loop voltage to one wheel ("fl".."rr") or "all". Bench/tuner command
+--- only, carried by the service channel — the cart's own drive path never uses
+--- it; a nonzero speed command releases the voltage inside the module.
 local function direct_voltage(wheel, volts)
     if stop_engaged and volts ~= 0 then
         log.warn("direct_voltage {} V ignored: the joystick stop organ gates the wheels", volts)
@@ -241,8 +244,10 @@ end
 -- the key on each entry so we can log/report it.
 local config_by_id = {}
 for key, c in pairs(config_defs) do
-    c.key = key
-    config_by_id[c.id] = c
+    if type(c) == "table" then
+        c.key = key
+        config_by_id[c.id] = c
+    end
 end
 
 --- Push one config value (selected by id) to a wheel ("fl".."rr") or "all".
@@ -272,17 +277,16 @@ local ws = WebsocketServer {
 }
 
 -- Push every runtime parameter over Cyphal using the shared defaults, lowest id
--- first (the wheel diameter before the gains that are expressed against rad/s).
+-- first.
 local function send_initial_config()
     local entries = {}
     for _, def in pairs(config_defs) do
-        entries[#entries + 1] = def
+        if type(def) == "table" then entries[#entries + 1] = def end
     end
     table.sort(entries, function(a, b) return a.id < b.id end)
     for _, def in ipairs(entries) do
         set_config("all", def.id, def.default)
     end
-    direct_voltage("all", 0.0)
 end
 
 -- Modules keep their own tuning in EEPROM, so a module that was already
@@ -292,7 +296,6 @@ if SEND_DEFAULTS then
     send_initial_config()
 else
     log.info("modules keep their stored tuning; SEND_DEFAULTS = false")
-    direct_voltage("all", 0.0)
 end
 -- Every source tags its commands with its own name so the arbiter can keep one
 -- of them in control; the accepted command is mirrored to the GUI's teleop tab,
@@ -304,8 +307,15 @@ local blocked = {} -- sources whose command the stop organ dropped, per stop epi
 local last_source
 
 local function publish_drive(state)
+    local was_stopped = stop_engaged
     stop_engaged = state.stopped
     if not state.stopped and next(blocked) then blocked = {} end
+    -- Engaging the stop organ must take every wheel down, including one a bench
+    -- command left under open-loop voltage: that path refuses new nonzero
+    -- commands while stopped, but the module would keep driving on the old one.
+    if state.stopped and not was_stopped then
+        direct_voltage("all", 0.0)
+    end
     if state.source ~= last_source then
         if state.source then
             log.info("drive: '{}' has the wheels", state.source)
@@ -393,8 +403,8 @@ end
 
 ---Drive exactly one wheel, parking the others the first time that wheel is used.
 ---@param wheel string? wheel name, nil/"" leaves the mode
----@param v number normalized wheel speed, -1..1 (scaled by MAX_LIN_SPD)
-function single_wheel(wheel, v)
+---@param rad_s number target wheel speed, rad/s
+function single_wheel(wheel, rad_s)
     if not wheel or wheel == "" or wheel == "none" then
         if bench_wheel then
             set_speed("all", 0.0)
@@ -411,7 +421,7 @@ function single_wheel(wheel, v)
         bench_wheel = wheel
         log.info("single-wheel bench mode: {}", wheel)
     end
-    set_speed(wheel, (v or 0.0) * MAX_LIN_SPD)
+    set_speed(wheel, rad_s or 0.0)
 end
 
 -- ---- Nodes -------------------------------------------------------------------
@@ -430,12 +440,17 @@ local odo = require "nodes.odo" {
         end
         return w
     end,
+    -- odometry integrates metres of travel: the module's wheel angle (rad)
+    -- since boot crosses into metres here, through the radius the cart owns
     travel = function()
-        return wheel_travel
+        local t = {}
+        for name in pairs(WHEELS) do
+            t[name] = wheel_angle[name] * WHEEL_RADIUS
+        end
+        return t
     end,
     set_speed = set_speed,
     set_config = set_config,
-    direct_voltage = direct_voltage,
     odo_period_ms = ODO_PERIOD_MS,
     telem_period_ms = TELEM_PERIOD_MS,
     wheel_travel_stddev = REAL_WHEEL_TRAVEL_STDDEV,
@@ -480,7 +495,11 @@ require "nodes.teleop" {
         if not operator_active("keyboard") then return end
         drive(v, omega, "teleop")
     end,
-    wheel = single_wheel,
+    -- the bench tab commands a fraction of the cart's top wheel rate; the
+    -- service channel and the tuner below speak module units (rad/s) directly
+    wheel = function(wheel, fraction)
+        single_wheel(wheel, (fraction or 0.0) * MAX_WHEEL_RAD_S)
+    end,
 }
 
 -- Joystick teleop: the Universal RC Joystick drives the cart, the same stop
@@ -532,9 +551,9 @@ local function service_state()
     local wheels = {}
     for name in pairs(WHEELS) do
         wheels[name] = {
-            tgt = wheel_tgt[name],
-            act = wheel_v[name],
-            travel = wheel_travel[name],
+            tgt = wheel_tgt[name],   -- rad/s
+            act = wheel_v[name],     -- rad/s
+            angle = wheel_angle[name], -- rad since module boot
         }
     end
     local odom = odometry()
@@ -565,5 +584,24 @@ require "nodes.service" {
     direct_voltage = direct_voltage,
     stop = function(stopped) mux:set_stopped(stopped) end,
 }
+
+-- A config read request (a config write whose numerator is the READ magic)
+-- makes the module answer with the live value of that id on its config-reply
+-- topic. Forward the answer to the service channel as { config = … } so the
+-- CAN tuner sees the same read-back the serial one gets from `G`.
+for w in pairs(WHEELS) do
+    on(cyphal, "cfgr_" .. w, function(msg)
+        local triple = msg.value
+        if type(triple) ~= "table" and type(triple) ~= "userdata" then return end
+        local id, num, den = triple[1], triple[2], triple[3]
+        if not (id and num and den and den ~= 0) then
+            log.warn("config reply on {} has a malformed triple", w)
+            return
+        end
+        local value = num / den
+        log.info("config reply: {} id {} = {}", w, id, value)
+        service_ws { config = { wheel = w, id = math.floor(id), value = value } }
+    end)
+end
 
 log.info("cart up: node {} on {}, ws on :{} (service :{})", NODE_ID, CAN_DEVICE, WS_PORT, SERVICE_PORT)

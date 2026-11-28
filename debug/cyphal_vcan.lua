@@ -4,8 +4,9 @@
 --      radapter debug/cyphal_vcan.lua
 --
 --  Four simulated wheel modules (node ids 1..4, the cart's DIP ids) publish the
---  travel (7100+n) and linear-speed (7300+n) topics; the cart node (id 100)
---  subscribes and publishes the speed (4000+n), direct-voltage (4050+n) and
+--  wheel-angle (7100+n) and wheel-rate (7200+n) topics and answer a config read
+--  on the config-reply topic (4150+n); the cart node (id 100) subscribes and
+--  publishes the speed (4000+n, wheel rad/s), direct-voltage (4050+n) and
 --  config (4100+n) commands exactly as cart.lua does. The real nodes/odo.lua is
 --  wired on top of it, so the odometry integration runs for real. A raw CAN
 --  worker on the same virtual bus records what is actually on the wire, so the
@@ -21,10 +22,14 @@ local odo_node    = require "nodes.odo"
 
 local DEVICE = "gaz_cyphal_proof"
 local WHEELS = { fl = 1, fr = 2, rl = 3, rr = 4 }
-local PORT = { travel = 7100, linear_speed = 7300, speed_cmd = 4000, direct_cmd = 4050, config = 4100 }
+local PORT = {
+    angle = 7100, velocity = 7200, speed_cmd = 4000,
+    direct_cmd = 4050, config = 4100, config_reply = 4150,
+}
 local CART_NODE = 100
 local TRACK_WIDTH = 0.30
-local WHEEL_SPEED = 0.3 -- m/s the simulated modules report, forward
+local WHEEL_RADIUS = 0.34 -- the cart's wheel radius, m; cart.lua owns the real one
+local WHEEL_RAD_S = 1.0   -- wheel rate the simulated modules report, rad/s forward
 
 local failures = {}
 local function check(ok, what)
@@ -54,11 +59,12 @@ pipe(wire, function(frame) frames[#frames + 1] = frame end)
 -- ---- the cart side: cart.lua's port wiring, unchanged ------------------------
 local subscribe, publish = {}, {}
 for w, nid in pairs(WHEELS) do
-    subscribe["trv_" .. w] = { type = "uavcan.si.unit.length.Scalar.1.0",  port = PORT.travel       + nid }
-    subscribe["spd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0", port = PORT.linear_speed + nid }
-    publish  ["cmd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0", port = PORT.speed_cmd    + nid }
-    publish  ["dir_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0", port = PORT.direct_cmd   + nid }
-    publish  ["cfg_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0", port = PORT.config     + nid }
+    subscribe["trv_" .. w]  = { type = "uavcan.si.unit.angle.Scalar.1.0",      port = PORT.angle        + nid }
+    subscribe["spd_" .. w]  = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.velocity     + nid }
+    subscribe["cfgr_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0", port = PORT.config_reply + nid }
+    publish  ["cmd_" .. w]  = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.speed_cmd    + nid }
+    publish  ["dir_" .. w]  = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.direct_cmd   + nid }
+    publish  ["cfg_" .. w]  = { type = "uavcan.primitive.array.Integer32.1.0", port = PORT.config       + nid }
 end
 
 local cart = Cyphal {
@@ -68,7 +74,8 @@ local cart = Cyphal {
 }
 
 local wheel_v = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
-local wheel_travel = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
+local wheel_angle = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
+local config_reply = {} -- cfgr triples by wheel, for the read-back check
 local seen = { trv = 0, spd = 0 }
 for w in pairs(WHEELS) do
     on(cart, "spd_" .. w, function(msg)
@@ -76,21 +83,27 @@ for w in pairs(WHEELS) do
         seen.spd = seen.spd + 1
     end)
     on(cart, "trv_" .. w, function(msg)
-        wheel_travel[w] = msg.meter or 0.0
+        wheel_angle[w] = msg.radian or 0.0
         seen.trv = seen.trv + 1
+    end)
+    on(cart, "cfgr_" .. w, function(msg)
+        local triple = msg.value
+        if type(triple) ~= "table" and type(triple) ~= "userdata" then return end
+        config_reply[w] = { triple[1], triple[2], triple[3] }
     end)
 end
 
 -- ---- the modules: what a wheel firmware publishes and accepts ----------------
 local modules = {}
 for w, nid in pairs(WHEELS) do
-    local m = { wheel = w, node_id = nid, travel = 0.0, cmd = {}, dir = {}, cfg = {} }
+    local m = { wheel = w, node_id = nid, angle = 0.0, cmd = {}, dir = {}, cfg = {}, values = {} }
     m.node = Cyphal {
         can = new_can(),
         node_id = nid,
         publish = {
-            travel = { type = "uavcan.si.unit.length.Scalar.1.0",  port = PORT.travel       + nid },
-            linear = { type = "uavcan.primitive.scalar.Real32.1.0", port = PORT.linear_speed + nid },
+            angle    = { type = "uavcan.si.unit.angle.Scalar.1.0",      port = PORT.angle        + nid },
+            velocity = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.velocity     + nid },
+            reply    = { type = "uavcan.primitive.array.Integer32.1.0", port = PORT.config_reply + nid },
         },
         subscribe = {
             cmd = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.speed_cmd  + nid },
@@ -100,33 +113,43 @@ for w, nid in pairs(WHEELS) do
     }
     on(m.node, "cmd", function(msg) m.cmd[#m.cmd + 1] = msg.value end)
     on(m.node, "dir", function(msg) m.dir[#m.dir + 1] = msg.value end)
-    on(m.node, "cfg", function(msg) m.cfg[#m.cfg + 1] = msg.value end)
+    on(m.node, "cfg", function(msg)
+        local triple = msg.value
+        m.cfg[#m.cfg + 1] = triple
+        local id, num = triple[1], triple[2]
+        if math.floor(num) == config_defs.READ_REQUEST_NUM then
+            -- the read-request magic: answer with the live value on 4150+n,
+            -- the same shape a write has (firmware/App/app.cpp ConfigSub)
+            local rnum, rden = Rational.from_number(m.values[id] or 0.0)
+            m.node { reply = { value = { id, rnum, rden } } }
+        else
+            m.values[id] = triple[2] / triple[3]
+        end
+    end)
     modules[nid] = m
 end
 
--- every module reports the same forward speed, so the cart should drive straight
--- (20 ms, the period nodes/odo.lua integrates over: a slower stream would leave
--- integration periods with no new travel, and the instantaneous twist would
--- alternate between the real speed and zero)
+-- every module reports the same forward wheel rate, so the cart should drive
+-- straight (20 ms, the period nodes/odo.lua integrates over: a slower stream
+-- would leave integration periods with no new angle, and the instantaneous
+-- twist would alternate between the real speed and zero)
 each(20, function()
     for _, m in pairs(modules) do
-        m.travel = m.travel + WHEEL_SPEED * 0.02
-        m.node { travel = { meter = m.travel }, linear = { value = WHEEL_SPEED } }
+        m.angle = m.angle + WHEEL_RAD_S * 0.02
+        m.node { angle = { radian = m.angle }, velocity = { value = WHEEL_RAD_S } }
     end
 end)
 
 -- ---- cart.lua's publish helpers, simplified copies (no stop organ, no log) ---
-local function wheel_command(wheel_m_s)
-    local full_scale = config_defs.max_speed.default
-    return math.max(-1.0, math.min(1.0, full_scale > 0 and (wheel_m_s / full_scale) or 0.0))
-end
-
+-- The speed command crosses the wire as wheel rad/s: the module owns the PID
+-- and clamps the target to what its own rail can regulate, so nothing here
+-- scales or normalizes it.
 local function set_speed(wheel, value)
     local msg = {}
     if not wheel or wheel == "all" then
-        for w in pairs(WHEELS) do msg["cmd_" .. w] = { value = wheel_command(value) } end
+        for w in pairs(WHEELS) do msg["cmd_" .. w] = { value = value } end
     else
-        msg["cmd_" .. wheel] = { value = wheel_command(value) }
+        msg["cmd_" .. wheel] = { value = value }
     end
     cart(msg)
 end
@@ -164,10 +187,17 @@ local odo = odo_node {
         for w in pairs(WHEELS) do out[w] = { tgt = 0.0, act = wheel_v[w] } end
         return out
     end,
-    travel = function() return wheel_travel end,
+    -- the module reports its wheel angle in rad; odometry integrates metres, so
+    -- the cart's radius crosses it here exactly as cart.lua does
+    travel = function()
+        local t = {}
+        for name in pairs(WHEELS) do
+            t[name] = wheel_angle[name] * WHEEL_RADIUS
+        end
+        return t
+    end,
     set_speed = set_speed,
     set_config = set_config,
-    direct_voltage = direct_voltage,
     odo_period_ms = 20,
     telem_period_ms = 50,
 }
@@ -175,10 +205,10 @@ local odo = odo_node {
 -- ---- telemetry up ------------------------------------------------------------
 local t_start = socket.gettime()
 sleep(2000)
-print(("wheels reporting: %d travel / %d speed messages"):format(seen.trv, seen.spd))
-check(seen.trv > 100 and seen.spd > 100, "all four modules' travel + linear speed reach the cart")
-check(math.abs(wheel_v.fl - WHEEL_SPEED) < 1e-3, "wheel speed value decodes (fl = what the module sent)")
-check(wheel_travel.fl > 0.4, "wheel travel accumulates (fl)")
+print(("wheels reporting: %d angle / %d rate messages"):format(seen.trv, seen.spd))
+check(seen.trv > 100 and seen.spd > 100, "all four modules' angle + wheel rate reach the cart")
+check(math.abs(wheel_v.fl - WHEEL_RAD_S) < 1e-3, "wheel rate value decodes (fl = what the module sent)")
+check(wheel_angle.fl > 1.0, "wheel angle accumulates (fl)")
 
 local x, y, theta = odo:pose()
 local v, omega = odo:velocity()
@@ -187,20 +217,20 @@ print(("odometry: x=%.3f y=%.3f theta=%.3f v=%.3f omega=%.3f over %.2f s")
     :format(x, y, theta, v, omega, elapsed))
 check(x > 0.4 and math.abs(y) < 0.02 and math.abs(theta) < 0.05, "four equal wheels integrate to a straight line")
 -- the per-period twist aliases against the 50 Hz stream (a period sees 0 or 2
--- steps), so the integrated pose is what has to match the wheel speed
-check(math.abs(x / elapsed - WHEEL_SPEED) < 0.03,
-    ("the integrated pose advances at the wheel speed (%.3f m/s)"):format(x / elapsed))
+-- steps), so the integrated pose is what has to match the wheel rate
+check(math.abs(x / elapsed - WHEEL_RAD_S * WHEEL_RADIUS) < 0.03,
+    ("the integrated pose advances at the wheel rate (%.3f m/s)"):format(x / elapsed))
 check(#telemetry > 5, "the odometry node streams telemetry")
 
 -- ---- telemetry down: the cart's command topics ------------------------------
-local target = 0.25
+local target = 0.5
 set_speed("fl", target)
 direct_voltage("rl", 1.5)
 set_config("fr", config_defs.pid_kp.id, 27.57)
 sleep(500)
 
-check(#modules[1].cmd > 0 and math.abs(modules[1].cmd[#modules[1].cmd] - wheel_command(target)) < 1e-3,
-    "speed command 4000+1 arrives normalized")
+check(#modules[1].cmd > 0 and math.abs(modules[1].cmd[#modules[1].cmd] - target) < 1e-3,
+    "speed command 4000+1 arrives in wheel rad/s")
 check(#modules[1].cmd == 1 and #modules[2].cmd == 0,
     "a per-wheel command reaches that wheel only")
 check(#modules[3].dir > 0 and math.abs(modules[3].dir[#modules[3].dir] - 1.5) < 1e-3,
@@ -209,6 +239,21 @@ local cfg = modules[2].cfg[#modules[2].cfg]
 check(cfg and math.floor(cfg[1]) == config_defs.pid_kp.id
     and math.abs(cfg[2] / cfg[3] - 27.57) < 1e-3,
     ("config 4100+2 arrives as {id, num, den} = %s"):format(cfg and table.concat(cfg, ", ") or "nil"))
+
+-- ---- the config read-back: the write's magic numerator, answered on 4150+n --
+-- The CAN tuner reads values back through the very command it writes with: a
+-- config-set whose numerator is READ_REQUEST_NUM makes the module answer the
+-- live value on its config-reply topic instead of applying anything.
+set_config("fr", config_defs.pid_kp.id, config_defs.READ_REQUEST_VALUE)
+sleep(500)
+local reply = config_reply.fr
+check(reply and math.floor(reply[1]) == config_defs.pid_kp.id
+    and math.abs(reply[2] / reply[3] - 27.57) < 1e-3,
+    ("config read 4150+2 answers the live value as {id, num, den} = %s")
+        :format(reply and table.concat(reply, ", ") or "nil"))
+check(#modules[2].cfg[#modules[2].cfg] > 0
+    and modules[2].values[config_defs.pid_kp.id] == 27.57,
+    "a read request is not a write: the live value is untouched")
 
 set_speed("all", 0.0)
 sleep(300)

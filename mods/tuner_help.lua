@@ -20,22 +20,9 @@ local KINDS = {
     smoothing = "raw noisy rate vs the filtered one the loop sees",
     slope = "set-point slope: the command ramp",
     ceiling = "allowed torque envelope (braking vs driving)",
-    scale = "normalized -1..1 command mapped onto m/s",
-    geometry = "wheel geometry: the m/s <-> rad/s conversion",
 }
 
 local PARAMS = {
-    wheel_diameter = {
-        chart = "geometry",
-        what = {
-            en = "Physical wheel diameter. The module converts every m/s value (and the "
-                .. "cart its odometry) with it, so a wrong diameter scales all speed and "
-                .. "distance readings by the same error.",
-            ru = "Физический диаметр колеса. Модуль пересчитывает через него все значения "
-                .. "м/с (а тележка — свою одометрию), поэтому неверный диаметр одинаково "
-                .. "масштабирует все скорости и расстояния.",
-        },
-    },
     pid_kp = {
         chart = "step",
         role = "kp",
@@ -175,15 +162,15 @@ local PARAMS = {
     speed_ramp = {
         chart = "slope",
         what = {
-            en = "Set-point ramp, m/s^2: how fast the applied wheel-speed target may "
+            en = "Set-point ramp, rad/s^2: how fast the applied wheel-speed target may "
                 .. "change. It shapes every command into a slope, so a step cannot ask "
                 .. "for an acceleration the drive cannot deliver. Past the drive's own "
-                .. "ceiling (~3 m/s^2 on an 18.5 V rail, where the whole d/q voltage "
+                .. "ceiling (~9 rad/s^2 on an 18.5 V rail, where the whole d/q voltage "
                 .. "budget is spent) raising it changes nothing and only adds overshoot.",
-            ru = "Разгон задания, м/с²: как быстро может меняться поданное задание "
+            ru = "Разгон задания, рад/с²: как быстро может меняться поданное задание "
                 .. "скорости колеса. Он превращает любую команду в наклон, поэтому "
                 .. "ступенька не потребует ускорения, которого привод не даст. Выше "
-                .. "собственного потолка привода (~3 м/с² на шине 18.5 В, где весь "
+                .. "собственного потолка привода (~9 рад/с² на шине 18.5 В, где весь "
                 .. "бюджет напряжения d/q уже израсходован) увеличение ничего не меняет "
                 .. "и добавляет только выброс.",
         },
@@ -209,18 +196,6 @@ local PARAMS = {
                 .. "рекуперации). Именно он не даёт движущемуся колесу гнать энергию "
                 .. "обратно в питание, которое её не принимает; 0 — колесо катится "
                 .. "накатом.",
-        },
-    },
-    max_speed = {
-        chart = "scale",
-        what = {
-            en = "Full-scale wheel speed: a normalized 1.0 command means this many m/s, "
-                .. "so it sets what every -1..1 source (cart, joystick, serial T) can ask "
-                .. "for. The module still clamps to what its rail can regulate.",
-            ru = "Полная шкала скорости колеса: нормированная команда 1.0 означает столько "
-                .. "м/с, то есть задаёт, что может запросить любой источник −1..1 "
-                .. "(тележка, джойстик, T по serial). Модуль всё равно ограничивает "
-                .. "команду тем, что его питание способно регулировать.",
         },
     },
 }

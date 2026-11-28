@@ -61,16 +61,10 @@ assert(speed.wheel == "all",
 assert(math.abs(speed.value - 0.25) < 1e-6,
     "the target speed was not sent: " .. tostring(speed.value))
 
-submit("dirField", "0.5")
-local direct = last_action("direct")
-assert(direct, "the direct-voltage field sent nothing")
-assert(direct.wheel == "all",
-    "the localized 'all' label reached the wire as a wheel id: " .. tostring(direct.wheel))
-
 -- A typed number takes either decimal separator: parseFloat alone stops at a
 -- comma, so "0,5" used to reach the wire as 0.
-submit("dirField", "0,5")
-local comma = last_action("direct")
+submit("tgtField", "0,5")
+local comma = last_action("set_speed")
 assert(comma and math.abs(comma.value - 0.5) < 1e-6,
     "a comma decimal lost its fraction: " .. tostring(comma and comma.value))
 

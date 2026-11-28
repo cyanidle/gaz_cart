@@ -16,10 +16,10 @@
 ---@field model Pipable<any, ServiceCommand> the service websocket
 ---@field state fun(): table complete runtime snapshot
 ---@field drive fun(v: number, omega: number) normalized body twist, -1..1
----@field single_wheel fun(wheel: string?, v: number)? single-wheel bench mode, normalized
----@field set_speed fun(wheel: string?, value: number) closed-loop wheel speed, m/s
+---@field single_wheel fun(wheel: string?, rad_s: number)? single-wheel bench mode, wheel rad/s
+---@field set_speed fun(wheel: string?, value: number) closed-loop wheel speed, wheel rad/s
 ---@field set_config fun(wheel: string?, id: integer, value: number) runtime config value
----@field direct_voltage fun(wheel: string?, volts: number) open-loop voltage, V
+---@field direct_voltage fun(wheel: string?, volts: number) open-loop voltage, V (bench/tuner only)
 ---@field stop fun(stopped: boolean) joystick stop-organ gate
 ---@field period_ms integer? snapshot period (default 200)
 

@@ -1,5 +1,6 @@
 -- Self-checking test that mods/config_defs.lua still matches the firmware's
--- ConfigId enum (firmware/App/config_ids.h), including CFG_ID_COUNT:
+-- ConfigId enum (firmware/App/config_ids.h), including CFG_ID_COUNT and the
+-- read-request magic:
 --   build/bin/radapter tests/config_defs.lua
 -- Exit status 0 on success; a failed assertion aborts with the reason.
 
@@ -7,7 +8,6 @@ package.path = SCRIPT_DIR .. "/../?.lua;" .. package.path
 local defs = require "mods.config_defs"
 
 local firmware_name = {
-    wheel_diameter = "WHEEL_DIAMETER",
     pid_kp         = "PID_KP",
     pid_ki         = "PID_KI",
     pid_kd         = "PID_KD",
@@ -23,18 +23,29 @@ local firmware_name = {
     speed_ramp     = "SPEED_RAMP",
     torque_ramp    = "TORQUE_RAMP",
     brake_current  = "BRAKE_CURRENT",
-    max_speed      = "MAX_SPEED",
 }
 
-local enum, id_count = {}, nil
+-- Ids inside the enum's 0..ID_COUNT-1 range that belong to no parameter:
+-- retired when the wheel geometry moved out of the module (0 was the wheel
+-- diameter). config_ids.h documents them; retiring another id adds a hole
+-- here and leaves the wire ids untouched.
+local retired_holes = { [0] = true }
+
+local enum, id_count, read_num = {}, nil, nil
 local header = assert(
     io.open(SCRIPT_DIR .. "/../firmware/App/config_ids.h", "r"),
     "cannot read firmware/App/config_ids.h"
 )
 for line in header:lines() do
-    local name, value = line:match("^%s*CFG_([%u%d_]+)%s*=%s*(%d+)")
+    local name, value = line:match("^%s*CFG_([%u%d_]+)%s*=%s*(%-?%d+)")
+    if not name then
+        -- the read-request magic is a constexpr, not an enum entry
+        name, value = line:match("^%s*constexpr%s+int32_t%s+CFG_([%u%d_]+)%s*=%s*(%-?%d+)")
+    end
     if name == "ID_COUNT" then
         id_count = tonumber(value)
+    elseif name == "READ_REQUEST_NUM" then
+        read_num = tonumber(value)
     elseif name then
         enum[name] = tonumber(value)
     end
@@ -42,18 +53,33 @@ end
 header:close()
 
 assert(id_count, "config_ids.h has no CFG_ID_COUNT")
+assert(read_num, "config_ids.h has no CFG_READ_REQUEST_NUM")
 assert(next(enum), "config_ids.h has no CFG_ ids")
+assert(defs.READ_REQUEST_NUM == read_num,
+    ("read-request magic drifted: config_defs %s, CFG_READ_REQUEST_NUM %s")
+        :format(tostring(defs.READ_REQUEST_NUM), tostring(read_num)))
+assert(defs.READ_REQUEST_VALUE == read_num,
+    "READ_REQUEST_VALUE must round-trip to READ_REQUEST_NUM on the wire")
 
 local count = 0
+local ids = {}
 for key, param in pairs(defs) do
-    local name = assert(firmware_name[key],
-        "config_defs entry '" .. key .. "' has no firmware name in this test")
-    local firmware_id = assert(enum[name], "config_ids.h has no CFG_" .. name)
-    assert(param.id == firmware_id,
-        ("id mismatch for %s: config_defs %d, CFG_%s %d")
-            :format(key, param.id, name, firmware_id))
-    enum[name] = nil
-    count = count + 1
+    if type(param) == "table" then
+        local name = assert(firmware_name[key],
+            "config_defs entry '" .. key .. "' has no firmware name in this test")
+        local firmware_id = assert(enum[name], "config_ids.h has no CFG_" .. name)
+        assert(param.id == firmware_id,
+            ("id mismatch for %s: config_defs %d, CFG_%s %d")
+                :format(key, param.id, name, firmware_id))
+        assert(not retired_holes[param.id],
+            ("config_defs reuses retired id %d (%s)"):format(param.id, key))
+        assert(param.id > 0 and param.id < id_count,
+            ("id %d for %s is outside the enum range 1..%d"):format(param.id, key, id_count - 1))
+        assert(not ids[param.id], ("two config_defs entries share id %d"):format(param.id))
+        ids[param.id] = true
+        enum[name] = nil
+        count = count + 1
+    end
 end
 
 local leftovers = {}
@@ -63,8 +89,15 @@ end
 table.sort(leftovers)
 assert(#leftovers == 0,
     "config_ids.h ids missing from config_defs: " .. table.concat(leftovers, " "))
-assert(count == id_count,
-    ("config_defs has %d ids, CFG_ID_COUNT is %d"):format(count, id_count))
+
+local holes = 0
+for id in pairs(retired_holes) do
+    assert(not ids[id], ("retired hole id %d is still a parameter"):format(id))
+    holes = holes + 1
+end
+assert(count + holes == id_count,
+    ("config_defs has %d ids plus %d retired holes, CFG_ID_COUNT is %d")
+        :format(count, holes, id_count))
 
 -- The compiled-default backend is SimpleFOC, so the gain defaults and the
 -- derived integral clamp have to be the numbers a module reports on G4, not
@@ -75,6 +108,7 @@ local tuning = assert(
     io.open(SCRIPT_DIR .. "/../firmware/App/motor_tuning.h", "r"),
     "cannot read firmware/App/motor_tuning.h"
 )
+local ramp_default
 for line in tuning:lines() do
     if line:match("^#elif%s+defined%(VB_MOTOR_IMPL_SIMPLEFOC%)") then
         in_simplefoc = true
@@ -86,6 +120,7 @@ for line in tuning:lines() do
             pid[field] = tonumber(value)
         end
     end
+    ramp_default = ramp_default or line:match("default_speed_ramp_rad_s2%s*=%s*([%d%.]+)f")
 end
 tuning:close()
 
@@ -103,6 +138,12 @@ local i_limit = pid.ki * pid.integral_error_lim
 assert(math.abs(defs.pid_i_limit.default - i_limit) < 1e-9,
     ("default mismatch for pid_i_limit: config_defs %s, firmware ki * integral_error_lim = %s")
         :format(defs.pid_i_limit.default, i_limit))
+assert(ramp_default,
+    "cannot parse default_speed_ramp_rad_s2 from motor_tuning.h")
+assert(math.abs(defs.speed_ramp.default - tonumber(ramp_default)) < 1e-9,
+    ("default mismatch for speed_ramp: config_defs %s, firmware default_speed_ramp_rad_s2 = %s")
+        :format(defs.speed_ramp.default, ramp_default))
 
-print("config_defs: ok (" .. count .. " ids, gains match the SimpleFOC defaults)")
+print(("config_defs: ok (%d ids + %d retired holes, gains and ramp match the firmware defaults)")
+    :format(count, holes))
 os.exit(0)

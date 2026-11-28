@@ -2,9 +2,9 @@
 --  debug/motor.lua — drive one wheel module from the HID joystick.
 --
 --  gaz_joystick (/dev/hidraw5) -> USART2 bench channel of a module
---  (/dev/ttyACM0): the chosen axis sets the NORMALIZED wheel speed target
---  (-1..1 of the module's configured full-scale speed, config id 16), rescaled
---  from a deadzone around the centre. The script enables the driver once the
+--  (/dev/ttyACM0): the chosen axis sets the wheel speed target in rad/s,
+--  rescaled from a deadzone around the centre (full deflection commands
+--  ±`rate` rad/s). The script enables the driver once the
 --  board answers and parks it on exit (T0, X, E0).
 --
 --  The stop switch is an axis at its low extreme (slider = -1 by default):
@@ -14,7 +14,7 @@
 --  drive is also held at zero when joystick reports stop arriving for 0.5 s.
 --
 --    build/bin/radapter debug/motor.lua [port=/dev/ttyACM0] [hidraw=/dev/hidraw5]
---        [axis=y] [invert] [deadzone=0.05]
+--        [axis=y] [invert] [deadzone=0.05] [rate=5]
 --        [stop-axis=slider] [stop-below=-0.8] [resume-above=-0.5]
 --
 --  Options are `key=value` words, because radapter's own CLI owns the dashed
@@ -23,7 +23,7 @@
 
 local USAGE = [[
 usage: radapter debug/motor.lua [port=/dev/ttyACM0] [hidraw=/dev/hidraw5]
-                                [axis=y] [invert] [deadzone=0.05]
+                                [axis=y] [invert] [deadzone=0.05] [rate=5]
                                 [stop-axis=slider] [stop-below=-0.8]
                                 [resume-above=-0.5]
 
@@ -32,13 +32,14 @@ usage: radapter debug/motor.lua [port=/dev/ttyACM0] [hidraw=/dev/hidraw5]
   axis           joystick axis that sets the speed (x, y, z, rx, ry, rz, slider, dial)
   invert         flip the axis direction
   deadzone       normalized deadzone around the axis centre, 0..1
+  rate           wheel speed at full deflection, rad/s
   stop-axis      axis used as the stop switch; empty string disables it
   stop-below     stop-axis value at or below which the drive is parked
   resume-above   stop-axis value at or above which the drive is enabled again
 
-Full deflection commands -1 or +1: the module scales that with its own
-full-scale wheel speed (config id 16, readable as `G16`), so the same script
-drives a module at any configured top speed.
+Full deflection commands ±rate rad/s. The module clamps the target to what its
+own rail can regulate (and says so with a `#` line), so the script cannot ask
+for a speed the drive has no voltage to regulate.
 ]]
 
 for _, arg in ipairs(args) do
@@ -55,6 +56,7 @@ local opts = {
     axis = "y",
     invert = false,
     deadzone = 0.05,
+    rate = 5.0,
     stop_axis = "slider",
     stop_below = -0.8,
     resume_above = -0.5,
@@ -91,6 +93,7 @@ for _, arg in ipairs(args) do
 end
 
 if opts.deadzone < 0 or opts.deadzone >= 1 then error("deadzone must be in 0..1") end
+if opts.rate <= 0 then error("rate must be positive") end
 if opts.stop_below >= opts.resume_above then
     error("stop-below must be lower than resume-above, otherwise the switch has no hysteresis")
 end
@@ -124,12 +127,14 @@ local function command(line)
     motor(line)
 end
 
--- `speed` is the normalized -1..1 command; the module owns the m/s mapping.
-local function drive(speed, force)
-    speed = math.max(-1.0, math.min(1.0, speed))
-    if not force and math.abs(speed - target) < 0.01 then return end
-    target = speed
-    motor(("T%.3f"):format(speed))
+-- `fraction` is the normalized -1..1 joystick command; `rate` maps it onto the
+-- wheel rad/s the module takes (and clamps to its own rail ceiling).
+local function drive(fraction, force)
+    fraction = math.max(-1.0, math.min(1.0, fraction))
+    local value = fraction * opts.rate
+    if not force and math.abs(value - target) < 0.01 then return end
+    target = value
+    motor(("T%.3f"):format(value))
 end
 
 ---@param axes table<string, number>
@@ -164,8 +169,8 @@ local function arm()
     command("Q0")
     drive(0.0, true)
     armed = true
-    log.info("drive enabled: axis '{}' sets the wheel speed, -1..1 of full scale; stop when {} <= {}",
-        opts.axis, opts.stop_axis, opts.stop_below)
+    log.info("drive enabled: axis '{}' sets the wheel speed, ±{} rad/s; stop when {} <= {}",
+        opts.axis, opts.rate, opts.stop_axis, opts.stop_below)
 end
 
 pipe(motor, function(line)

@@ -27,10 +27,10 @@ each(50, function()
     server {
         state = {
             wheels = {
-                fl = { tgt = 0.2, act = 0.18, travel = 1.0 },
-                fr = { tgt = 0.0, act = 0.0, travel = 0.0 },
-                rl = { tgt = 0.0, act = 0.0, travel = 0.0 },
-                rr = { tgt = 0.0, act = 0.0, travel = 0.0 },
+                fl = { tgt = 0.2, act = 0.18, angle = 1.0 },
+                fr = { tgt = 0.0, act = 0.0, angle = 0.0 },
+                rl = { tgt = 0.0, act = 0.0, angle = 0.0 },
+                rr = { tgt = 0.0, act = 0.0, angle = 0.0 },
             },
             joystick = { stopped = false },
         },

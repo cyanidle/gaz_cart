@@ -227,35 +227,6 @@ Popup {
             text(Tr.t("help_stall_zone"), x0 + 6, y1 + 2)
             break
         }
-        case "scale": {
-            // Normalized -1..1 mapped onto the full-scale speed.
-            var mid2 = yAt(0.45)
-            ctx.strokeStyle = grey
-            ctx.beginPath(); ctx.moveTo(x0, mid2); ctx.lineTo(x1, mid2); ctx.stroke()
-            var ticks = [-1, -0.5, 0, 0.5, 1]
-            for (var k = 0; k < ticks.length; k++) {
-                var xk = xAt((ticks[k] + 1) / 2)
-                ctx.beginPath(); ctx.moveTo(xk, mid2 - 5); ctx.lineTo(xk, mid2 + 5); ctx.stroke()
-                text(ticks[k].toFixed(1), xk - 8, mid2 + 18)
-            }
-            var full = param && param.key === "max_speed" ? root.value : 0
-            text(Tr.tf("help_full_pos", full.toFixed(3)), x0 + 6, y1 + 2)
-            text(Tr.tf("help_full_neg", (-full).toFixed(3)), x1 - 96, y1 + 2)
-            break
-        }
-        case "geometry": {
-            // Wheel geometry: the diameter is the m/s <-> rad/s conversion.
-            var r = 12 + 26 * t
-            var cx = x0 + 46, cy = yAt(0.45)
-            ctx.strokeStyle = fg
-            ctx.lineWidth = 2
-            ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke()
-            ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.stroke()
-            var d = root.value
-            text(Tr.tf("help_diameter", d.toFixed(3)), x0 + 92, cy - 6)
-            text(Tr.tf("help_circumference", (Math.PI * d).toFixed(3)), x0 + 92, cy + 10)
-            break
-        }
         default:
             text(Tr.tf("help_no_sketch", kind), x0 + 6, y1 + 2)
         }
