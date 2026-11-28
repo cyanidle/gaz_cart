@@ -7,8 +7,8 @@ Guidance for working in the `gaz_cart` repository.
 Firmware + control stack for a differential-drive robot cart. Four BLDC wheel
 modules (STM32G474, `firmware/`) talk to a Raspberry Pi over Cyphal/CAN. The Pi
 runs [radapter](radapter/) Lua scripts (`cart.lua`) to drive the cart and
-compute odometry. A separate host runs `gui.lua` to tune each module's runtime
-config over a websocket.
+compute odometry. A separate host runs `gui.lua` — the tuning GUI — over a
+websocket.
 
 ## Commit intermediate work
 
@@ -39,7 +39,7 @@ tree dirty — every coherent step lands in a commit before you move on:
   metres for odometry.
 - `mods/odometry.lua` — diff-drive odometry from per-wheel linear velocity.
 - `mods/config_defs.lua` — single source of truth for runtime-tunable config values,
-  shared by `cart.lua` and `gui.lua`. **Keep the `id`s in sync with the
+  shared by `cart.lua` and the tuner. **Keep the `id`s in sync with the
   `ConfigId` enum in `firmware/App/config_ids.h`** (`tests/config_defs.lua`
   checks the table against it). Ids never shift: 0 (wheel diameter) and 16
   (max speed) are retired holes the table skips — the wheel geometry and the top
@@ -88,12 +88,11 @@ tree dirty — every coherent step lands in a commit before you move on:
   `mods/config_defs.lua` id, `what = {en=…, ru=…}` in `mods/tuner_help.lua`, and
   `Tuner:set_lang` rebuilds and re-pushes the parameter list. The tumbler sends
   `{lang=…}` to its view's model; `gui.lua` routes it and **never forwards it to
-  the cart**, and the tuner accepts it even while `inert`. Protocol words are
-  never translated: `qml/WheelConfig.qml`'s wheel combos carry `id` + `name`, so
-  the `"all"` broadcast stays `"all"` on the wire (`tests/gui_config.lua`). A new
+  the cart**, and the tuner accepts it even while `inert`. A new
   user-visible string must be added in both languages or `tests/i18n.lua` (QML
   keys + call sites) / `tests/tuner_help.lua` fail.
-- `gui.lua` — config GUI; connects to `cart.lua`'s websocket from another host.
+- `gui.lua` — tuning GUI: the tuner window plus the nav and teleop views;
+  connects to `cart.lua`'s websockets from another host.
 - `joystick/` — native `gaz_joystick` plugin: a HID **source** worker for the
   Universal RC Joystick (`/dev/hidraw*`) that emits `{axes, buttons, raw}`.
   `nodes/joystick.lua` turns it into a drive source (throttle on one axis, turn
@@ -238,9 +237,7 @@ Installed layout (`gaz-cart-gui`): `/usr/bin/radapter` (GUI build),
 `/usr/bin/gaz-gui` launcher, the shared SDK, `/usr/share/gaz-gui/gui.lua`,
 `qml/*.qml` (plus the `qml/Tr/` singleton), and the Lua modules `gui.lua` loads
 at runtime (`mods/config_defs.lua`, `mods/i18n.lua`, `mods/tuner.lua`,
-`mods/tuner_help.lua`). Sent-config
-state is persisted under `$XDG_DATA_HOME/gaz-gui/config.json` (the
-`GAZ_GUI_STATE` override), never under `/usr/share`.
+`mods/tuner_help.lua`).
 
 Only named runtime/plugin components are packaged, never `Unspecified` headers,
 static archives, GUI/QML, firmware, or the radapter test plugin. LuaSocket and
@@ -300,8 +297,7 @@ The config topic doubles as the read-back channel: a write whose numerator is
 `config_defs.READ_REQUEST_NUM` (`-999999`) is not applied — the module answers
 the live value of that id on 4150+n with the same `{id, numerator, denominator}`
 shape, which is how the CAN tuner reads values back through the very command it
-writes with. `gui.lua` must not remember such a request as a sent value, or the
-replay at reconnect would send the magic as a real parameter.
+writes with.
 
 `debug/cyphal_vcan.lua` proves the whole path without hardware or root: four
 simulated modules (node ids 1..4) publish wheel angle and wheel rate on Qt's

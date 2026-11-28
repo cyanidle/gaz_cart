@@ -76,8 +76,7 @@ end
 local qml_files = {
     "qml/LangSwitch.qml", "qml/ParamHelp.qml", "qml/Tuner.qml", "qml/TunerWindow.qml",
     "qml/Diag.qml", "qml/DiagWindow.qml",
-    "qml/WheelConfig.qml", "qml/WheelConfigWindow.qml", "qml/NavView.qml",
-    "qml/NavWindow.qml", "qml/TeleopView.qml", "qml/TeleopWindow.qml",
+    "qml/NavView.qml", "qml/NavWindow.qml", "qml/TeleopView.qml", "qml/TeleopWindow.qml",
 }
 
 local usage = {}

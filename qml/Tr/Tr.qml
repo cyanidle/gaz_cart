@@ -63,20 +63,17 @@ QtObject {
             lang_ru: "РУ",
             lang_en: "EN",
 
-            window_config: "gaz_cart — конфигурация",
             window_nav: "gaz_cart — навигация",
             window_teleop: "gaz_cart — телеуправление",
             window_tune: "gaz_cart — настройка",
 
             wheel: "Колесо",
-            wheel_all: "все",
             unit_rad_s: "рад/с",
             unit_v: "В",
             axis_time: "время, с",
             chart_speed: "Скорость — задание и факт",
             series_actual: "факт",
             series_target: "задание",
-            no_telemetry: "(телеметрии пока нет)",
 
             tune_source_serial: "Модуль по последовательному порту — значения прочитаны из модуля",
             tune_source_can: "Пульт по CAN (сервисный канал) — колесо %1",
@@ -124,14 +121,6 @@ QtObject {
             help_braking: "торможение ≤ %1 %",
             help_stall_zone: "зона застоя ниже линии",
             help_no_sketch: "(для «%1» нет эскиза)",
-
-            cfg_group_title: "PID привода",
-            cfg_target_wheel: "Целевое колесо",
-            cfg_axis_speed: "скорость колеса, рад/с",
-            cfg_target_status: "Задание %1 = %2 рад/с",
-            cfg_sent: "Отправлено %1 = %2 → %3",
-            cfg_not_a_number: "Не число: %1",
-            cfg_hint: "Измените поле и нажмите Enter, чтобы применить.",
 
             nav_costmap: "Карта: %1×%2 @ %3 м",
             nav_origin: "Начало: %1, %2",
@@ -184,20 +173,17 @@ QtObject {
             lang_ru: "RU",
             lang_en: "EN",
 
-            window_config: "gaz_cart — Config",
             window_nav: "gaz_cart — Nav",
             window_teleop: "gaz_cart — Teleop",
             window_tune: "gaz_cart — tune",
 
             wheel: "Wheel",
-            wheel_all: "all",
             unit_rad_s: "rad/s",
             unit_v: "V",
             axis_time: "time (s)",
             chart_speed: "Speed — target vs actual",
             series_actual: "actual",
             series_target: "target",
-            no_telemetry: "(no telemetry yet)",
 
             tune_source_serial: "Module over serial — values read from the module",
             tune_source_can: "Cart over CAN (service channel) — wheel %1",
@@ -245,14 +231,6 @@ QtObject {
             help_braking: "braking ≤ %1%",
             help_stall_zone: "stall zone below the line",
             help_no_sketch: "(no sketch for '%1')",
-
-            cfg_group_title: "Drive PID",
-            cfg_target_wheel: "Target wheel",
-            cfg_axis_speed: "wheel speed (rad/s)",
-            cfg_target_status: "Target %1 = %2 rad/s",
-            cfg_sent: "Sent %1 = %2 to %3",
-            cfg_not_a_number: "Not a number: %1",
-            cfg_hint: "Edit a field and press Enter to apply.",
 
             nav_costmap: "Costmap: %1×%2 @ %3 m",
             nav_origin: "Origin: %1, %2",

@@ -176,17 +176,8 @@ local function set_config(wheel, id, value)
 end
 
 -- ---- the real odometry node on top of it ------------------------------------
-local telemetry = {}
-local function model(msg) telemetry[#telemetry + 1] = msg end
-
 local odo = odo_node {
-    model = model,
     track_width = TRACK_WIDTH,
-    wheels = function()
-        local out = {}
-        for w in pairs(WHEELS) do out[w] = { tgt = 0.0, act = wheel_v[w] } end
-        return out
-    end,
     -- the module reports its wheel angle in rad; odometry integrates metres, so
     -- the cart's radius crosses it here exactly as cart.lua does
     travel = function()
@@ -196,10 +187,7 @@ local odo = odo_node {
         end
         return t
     end,
-    set_speed = set_speed,
-    set_config = set_config,
     odo_period_ms = 20,
-    telem_period_ms = 50,
 }
 
 -- ---- telemetry up ------------------------------------------------------------
@@ -220,7 +208,6 @@ check(x > 0.4 and math.abs(y) < 0.02 and math.abs(theta) < 0.05, "four equal whe
 -- steps), so the integrated pose is what has to match the wheel rate
 check(math.abs(x / elapsed - WHEEL_RAD_S * WHEEL_RADIUS) < 0.03,
     ("the integrated pose advances at the wheel rate (%.3f m/s)"):format(x / elapsed))
-check(#telemetry > 5, "the odometry node streams telemetry")
 
 -- ---- telemetry down: the cart's command topics ------------------------------
 local target = 0.5

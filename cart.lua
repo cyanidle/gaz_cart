@@ -34,7 +34,6 @@ local TELEOP_MODE   = "auto"   -- "auto": joystick when it reports, else the GUI
 local TRACK_WIDTH   = 0.44     -- distance between left and right wheels, m
 local WHEEL_RADIUS  = 0.34     -- wheel radius, m: the one place the cart knows it
 local ODO_PERIOD_MS = 20       -- odometry integration period
-local TELEM_PERIOD_MS = 100    -- chart telemetry stream period
 -- Full-scale speeds. Wheel modules take a wheel-rate command in rad/s and clamp
 -- it to what their own rail can regulate, so the cart's top speed lives here
 -- alone: it maps the normalized -1..1 twist sources onto linear m/s, and the
@@ -428,18 +427,10 @@ end
 -- Each node is a module returning a single setup function. It gets everything
 -- hardware-tied or externally configurable through its config table, including
 -- `model` — a node() worker exchanging unwrapped messages with the GUI
--- websocket under the node's namespace (mirrors Main.qml's model.branch() keys).
+-- websocket under the node's namespace (mirrors the views' model.branch() keys).
 
 local odo = require "nodes.odo" {
-    model = branch(ws, "odo"),
     track_width = TRACK_WIDTH,
-    wheels = function()
-        local w = {}
-        for name in pairs(WHEELS) do
-            w[name] = { tgt = wheel_tgt[name], act = wheel_v[name] }
-        end
-        return w
-    end,
     -- odometry integrates metres of travel: the module's wheel angle (rad)
     -- since boot crosses into metres here, through the radius the cart owns
     travel = function()
@@ -449,10 +440,7 @@ local odo = require "nodes.odo" {
         end
         return t
     end,
-    set_speed = set_speed,
-    set_config = set_config,
     odo_period_ms = ODO_PERIOD_MS,
-    telem_period_ms = TELEM_PERIOD_MS,
     wheel_travel_stddev = REAL_WHEEL_TRAVEL_STDDEV,
     frames = frames,
 }
