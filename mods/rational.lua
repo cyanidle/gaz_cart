@@ -16,7 +16,10 @@ end
 ---@return integer denominator
 function Rational.from_number(value, precision)
     local denominator = precision or 1000000
-    local numerator = math.floor(value * denominator + (value >= 0 and 0.5 or -0.5))
+    -- round half away from zero: floor(x + 0.5) alone is 1 ulp low for negative
+    -- exact integers, and the module would then see -2.000001
+    local scaled = value * denominator
+    local numerator = scaled >= 0 and math.floor(scaled + 0.5) or math.ceil(scaled - 0.5)
     local divisor = math.max(1, gcd(numerator, denominator))
     return math.floor(numerator / divisor), math.floor(denominator / divisor)
 end
