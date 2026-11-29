@@ -18,79 +18,58 @@
 --        [stop-axis=slider] [stop-below=-0.8] [resume-above=-0.5]
 --
 --  Options are `key=value` words, because radapter's own CLI owns the dashed
---  flags. Never point this at a powered cart: it commands the drive directly.
+--  flags; `invert` is the only bare one. Never point this at a powered cart: it
+--  commands the drive directly.
+--
+--    port           module's serial bench channel (USART2)
+--    hidraw         joystick hidraw node
+--    axis           joystick axis that sets the speed (x, y, z, rx, ry, rz, slider, dial)
+--    invert         flip the axis direction
+--    deadzone       normalized deadzone around the axis centre, 0..1
+--    rate           wheel speed at full deflection, rad/s
+--    stop-axis      axis used as the stop switch; empty string disables it
+--    stop-below     stop-axis value at or below which the drive is parked
+--    resume-above   stop-axis value at or above which the drive is armed again
+--
+--  Full deflection commands ±rate rad/s. The module clamps the target to what
+--  its own rail can regulate (and says so with a `#` line), so the script cannot
+--  ask for a speed the drive has no voltage to regulate.
 -- =============================================================================
 
-local USAGE = [[
-usage: radapter debug/motor.lua [port=/dev/ttyACM0] [hidraw=/dev/hidraw5]
-                                [axis=y] [invert] [deadzone=0.05] [rate=5]
-                                [stop-axis=slider] [stop-below=-0.8]
-                                [resume-above=-0.5]
+-- The engine already split `args`: `key=value` tokens became args.key (keys are
+-- literal, so `stop-axis` reads as args["stop-axis"]); a bare token stayed
+-- positional, which is how a flag (`invert`) arrives.
 
-  port           module's serial bench channel (USART2)
-  hidraw         joystick hidraw node
-  axis           joystick axis that sets the speed (x, y, z, rx, ry, rz, slider, dial)
-  invert         flip the axis direction
-  deadzone       normalized deadzone around the axis centre, 0..1
-  rate           wheel speed at full deflection, rad/s
-  stop-axis      axis used as the stop switch; empty string disables it
-  stop-below     stop-axis value at or below which the drive is parked
-  resume-above   stop-axis value at or above which the drive is armed again
-
-Full deflection commands ±rate rad/s. The module clamps the target to what its
-own rail can regulate (and says so with a `#` line), so the script cannot ask
-for a speed the drive has no voltage to regulate.
-]]
-
-for _, arg in ipairs(args) do
-    if arg == "help" then
-        print(USAGE)
-        shutdown()
-        return
-    end
+local function number(name, fallback)
+    local value = get_arg(name, fallback)
+    local parsed = tonumber(value)
+    assert(parsed, ("%s expects a number, got '%s'"):format(name, tostring(value)))
+    return parsed
 end
 
 local opts = {
-    port = "/dev/ttyACM0",
-    hidraw = "/dev/hidraw5",
-    axis = "y",
-    invert = false,
-    deadzone = 0.05,
-    rate = 5.0,
-    stop_axis = "slider",
-    stop_below = -0.8,
-    resume_above = -0.5,
+    port = get_arg("port", "/dev/ttyACM0"),
+    hidraw = get_arg("hidraw", "/dev/hidraw5"),
+    axis = get_arg("axis", "y"),
+    invert = args.invert ~= nil and args.invert ~= "0" and args.invert ~= "false",
+    deadzone = number("deadzone", "0.05"),
+    rate = number("rate", "5"),
+    stop_axis = get_arg("stop-axis", "slider"),
+    stop_below = number("stop-below", "-0.8"),
+    resume_above = number("resume-above", "-0.5"),
 }
-
-local function set_option(key, value)
-    local current = opts[key]
-    if current == nil then
-        error(("unknown option '%s'; run with the word 'help' to list them"):format(key))
-    end
-    if type(current) == "boolean" then
-        opts[key] = value == nil or (value ~= "0" and value ~= "false")
-    elseif type(current) == "number" then
-        local number = tonumber(value)
-        if number == nil then
-            error(("%s expects a number, got '%s'"):format(key, tostring(value)))
-        end
-        opts[key] = number
+for i = 1, #args do
+    if args[i] == "invert" then
+        opts.invert = true
     else
-        if value == nil then
-            error(("%s expects a value"):format(key))
-        end
-        opts[key] = value
+        error(("unexpected argument '%s' — see the usage comment at the top of debug/motor.lua")
+            :format(args[i]))
     end
 end
-
-for _, arg in ipairs(args) do
-    local key, value = arg:match("^([%w%-]+)=(.*)$")
-    if key then
-        set_option((key:gsub("%-", "_")), value)
-    else
-        set_option((arg:gsub("%-", "_")), nil)
-    end
-end
+check_args {
+    port = true, hidraw = true, axis = true, invert = true, deadzone = true, rate = true,
+    ["stop-axis"] = true, ["stop-below"] = true, ["resume-above"] = true,
+}
 
 if opts.deadzone < 0 or opts.deadzone >= 1 then error("deadzone must be in 0..1") end
 if opts.rate <= 0 then error("rate must be positive") end

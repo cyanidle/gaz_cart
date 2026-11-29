@@ -31,70 +31,27 @@
 --  flags. Never point this at a powered cart: it commands the drive directly.
 -- =============================================================================
 
-local USAGE = [[
-usage: radapter --gui debug/tune.lua [port=/dev/ttyACM0] [vmax=10] [target-max=5]
-                                         [log=<file>] [lang=ru|en]
+-- The engine already split `args`: `key=value` tokens became args.key (keys are
+-- literal, so `target-max` reads as args["target-max"]); bare tokens stayed
+-- positional, and this script takes none.
 
-  port        module's serial bench channel (USART2)
-  vmax        direct-voltage slider range, V
-  target-max  target-speed slider range, wheel rad/s
-  log         start recording the module's lines to this file at once; the
-              diagnostics window can start and stop a recording as well
-  lang        UI language; Russian is the default, and every window carries a
-              tumbler that switches all of them
-
-The target-speed slider commands wheel rad/s directly (±target-max). The module
-clamps the target to what its own rail can regulate and reports the ceiling, so
-the slider cannot ask for a speed the drive has no voltage for. This is the
-same window gui.lua opens; gui.lua defaults to the cart's CAN service channel
-and takes serial=<port> to come here instead.
-]]
+local function number(name, fallback)
+    local value = get_arg(name, fallback)
+    local parsed = tonumber(value)
+    assert(parsed, ("%s expects a number, got '%s'"):format(name, tostring(value)))
+    return parsed
+end
 
 local opts = {
-    port = "/dev/ttyACM0",
-    vmax = 10.0,
-    target_max = nil,   -- nil keeps mods/tuner.lua's default (5 rad/s)
-    log = nil,
-    lang = nil,         -- nil keeps mods/i18n.lua's default (Russian)
+    port = get_arg("port", "/dev/ttyACM0"),
+    vmax = number("vmax", "10"),
+    target_max = args["target-max"] and number("target-max") or nil,
+    log = get_arg("log", nil),
+    lang = get_arg("lang", nil),              -- nil keeps mods/i18n.lua's default (Russian)
 }
-
-local function set_option(key, value)
-    if key == "vmax" then
-        local number = tonumber(value)
-        if number == nil then
-            error(("%s expects a number, got '%s'"):format(key, tostring(value)))
-        end
-        opts.vmax = number
-    elseif key == "target_max" then
-        local number = tonumber(value)
-        if number == nil then
-            error(("%s expects a number, got '%s'"):format(key, tostring(value)))
-        end
-        opts.target_max = number
-    elseif key == "port" then
-        opts.port = assert(value, "port expects a device node")
-    elseif key == "log" then
-        opts.log = assert(value, "log expects a file name")
-    elseif key == "lang" then
-        opts.lang = assert(value, "lang expects ru or en")
-    else
-        error(("unknown option '%s'; run with the word 'help' to list them"):format(key))
-    end
-end
-
-for _, arg in ipairs(args) do
-    if arg == "help" then
-        print(USAGE)
-        shutdown()
-        return
-    end
-    local key, value = arg:match("^([%w%-]+)=(.*)$")
-    if key then
-        set_option((key:gsub("%-", "_")), value)
-    else
-        error(("unexpected argument '%s'; run with the word 'help' to list the options"):format(arg))
-    end
-end
+assert(#args == 0, ("unexpected argument '%s' — see the usage comment at the top of debug/tune.lua")
+    :format(args[1] or "?"))
+check_args { port = true, vmax = true, ["target-max"] = true, log = true, lang = true }
 
 if opts.vmax <= 0 then error("vmax must be positive") end
 if opts.target_max ~= nil and opts.target_max <= 0 then error("target-max must be positive") end

@@ -9,7 +9,7 @@
 --  over plain HTTP and bridges it to both of cart.lua's websockets, so a
 --  browser gets everything gui.lua gives the desktop operator:
 --
---    http=PORT    FileServer worker with the built UI (default 8080)
+--    http=PORT    HttpServer worker with the built UI (default 8080)
 --    gui=PORT     json websocket the pages connect to (default 6082; 6080/6081
 --                 belong to cart.lua)
 --    ws://…       cart service websocket the tuner drives (default
@@ -37,65 +37,33 @@ local i18n      = require "mods.i18n"
 local tuner_mod = require "mods.tuner"
 
 -- ---- Command line ------------------------------------------------------------
+-- The engine already split `args`: `key=value` tokens became args.key, bare
+-- tokens stayed positional. The interface is documented at the top of the file.
 
-local USAGE = [[
-usage: radapter webgui.lua [ws://HOST:PORT] [http=PORT] [gui=PORT]
-                           [control=ws://HOST:PORT] [wheel=fl] [web=DIR]
-
-  ws://HOST:PORT  cart service websocket (default ws://127.0.0.1:6081)
-  http            port the web UI is served on (default 8080)
-  gui             websocket port the browsers connect to (default 6082)
-  control         cart control websocket: teleop + nav (default
-                  ws://127.0.0.1:6080)
-  wheel           wheel the tuner drives (fl/fr/rl/rr, default fl)
-  web             built UI directory to serve (default web/build.web;
-                  build it first — see web/README.md)
-]]
+local function port(name, fallback)
+    local value = get_arg(name, fallback)
+    local number = math.floor(tonumber(value) or -1)
+    assert(number >= 1 and number <= 65535,
+        ("%s expects a port number, got '%s'"):format(name, tostring(value)))
+    return number
+end
 
 local opts = {
-    service = "ws://127.0.0.1:6081",
-    control = "ws://127.0.0.1:6080",
-    http = 8080,
-    gui = 6082,
-    wheel = "fl",
-    web = "web/build.web",
+    service = get_arg(1, "ws://127.0.0.1:6081"),
+    control = get_arg("control", "ws://127.0.0.1:6080"),
+    http = port("http", 8080),
+    gui = port("gui", 6082),
+    wheel = get_arg("wheel", "fl"),
+    web = get_arg("web", "web/build.web"),
 }
-
-local OPTION_KINDS = {
-    service = "url", control = "url", http = "port", gui = "port",
-    wheel = "word", web = "path",
-}
-
-local function set_option(key, value)
-    local kind = OPTION_KINDS[key]
-    if not kind then
-        error(("unknown option '%s'; run with the argument 'help' to list them"):format(key))
-    end
-    assert(value and value ~= "", ("%s expects a value"):format(key))
-    if kind == "port" then
-        local port = math.floor(tonumber(value) or -1)
-        assert(port >= 1 and port <= 65535, ("%s expects a port number"):format(key))
-        opts[key] = port
-    else
-        opts[key] = value
-    end
+assert(opts.control ~= "" and opts.wheel ~= "" and opts.web ~= "",
+    "control, wheel and web expect a value")
+if not opts.service:match("^wss?://") then
+    error(("'%s' is not a websocket URL — see the usage comment at the top of webgui.lua"):format(opts.service))
 end
-
-for _, arg in ipairs(args) do
-    if arg == "help" then
-        print(USAGE)
-        shutdown()
-        return
-    end
-    local key, value = arg:match("^([%w%-]+)=(.*)$")
-    if key then
-        set_option((key:gsub("%-", "_")), value)
-    elseif arg:match("^wss?://") then
-        opts.service = arg
-    else
-        error(("unexpected argument '%s'; run with the argument 'help' to list them"):format(arg))
-    end
-end
+assert(#args <= 1, ("unexpected argument '%s' — see the usage comment at the top of webgui.lua")
+    :format(args[2] or "?"))
+check_args { control = true, http = true, gui = true, wheel = true, web = true }
 
 -- ---- Static UI ---------------------------------------------------------------
 
@@ -109,7 +77,7 @@ if probe then
 else
     error(("no built UI at %s; build it first — see web/README.md"):format(web_root))
 end
-FileServer { port = opts.http, root = web_root }
+HttpServer { port = opts.http, root = web_root }
 
 -- ---- Browser hub -------------------------------------------------------------
 

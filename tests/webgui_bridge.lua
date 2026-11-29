@@ -165,15 +165,16 @@ page:write("<html>webgui bridge test</html>")
 page:close()
 
 -- webgui.lua parses the global `args` and resolves a relative web root against
--- SCRIPT_DIR, so point both at this run before loading it
+-- SCRIPT_DIR, so point both at this run before loading it. `args` is already in
+-- the split shape the engine hands to scripts.
 local saved_args, saved_dir = args, SCRIPT_DIR
 args = {
-    ("service=ws://127.0.0.1:%d"):format(SERVICE_PORT),
-    ("control=ws://127.0.0.1:%d"):format(CONTROL_PORT),
-    ("gui=%d"):format(GUI_PORT),
-    ("http=%d"):format(HTTP_PORT),
-    "wheel=fl",
-    "web=" .. webroot,
+    ("ws://127.0.0.1:%d"):format(SERVICE_PORT),
+    control = ("ws://127.0.0.1:%d"):format(CONTROL_PORT),
+    gui = GUI_PORT,
+    http = HTTP_PORT,
+    wheel = "fl",
+    web = webroot,
 }
 SCRIPT_DIR = REPO
 dofile(REPO .. "/webgui.lua")

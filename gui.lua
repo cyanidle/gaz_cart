@@ -21,58 +21,24 @@ local i18n        = require "mods.i18n"
 local tuner_mod   = require "mods.tuner"
 
 -- ---- Command line ------------------------------------------------------------
-local USAGE = [[
-usage: radapter --gui gui.lua [ws://HOST:PORT] [service=ws://HOST:PORT]
-                       [serial=/dev/ttyACM0] [wheel=fl] [tune=0]
-
-  ws://HOST:PORT  cart control websocket (default ws://127.0.0.1:6080)
-  service         cart service websocket the tuner drives (default: the ws host,
-                  port 6081)
-  serial          module bench port — the tune window talks to that module
-                  directly instead of through the cart
-  wheel           wheel the tune window drives over CAN (fl/fr/rl/rr, default fl)
-  tune            tune=0 leaves the tune window closed
-]]
+-- The engine already split `args`: `key=value` tokens became args.key, bare
+-- tokens stayed positional. The interface is documented at the top of the file.
 
 local opts = {
-    ws = "ws://127.0.0.1:6080",
-    service = nil,
-    serial = nil,
-    wheel = "fl",
-    tune = true,
+    ws = get_arg(1, "ws://127.0.0.1:6080"),
+    service = get_arg("service", nil),
+    serial = get_arg("serial", nil),
+    wheel = get_arg("wheel", "fl"),
+    tune = args.tune ~= "0" and args.tune ~= "false",
 }
-
-local OPTION_KINDS = { ws = "url", service = "url", serial = "url", wheel = "word", tune = "flag" }
-
-local function set_option(key, value)
-    local kind = OPTION_KINDS[key]
-    if not kind then
-        error(("unknown option '%s'; run with the argument 'help' to list them"):format(key))
-    end
-    if kind == "flag" then
-        -- `arg:match` always yields a string here, so only "0"/"false" turn it off
-        opts[key] = value ~= "0" and value ~= "false"
-    else
-        assert(value and value ~= "", ("%s expects a value"):format(key))
-        opts[key] = value
-    end
+assert(opts.service ~= "" and opts.serial ~= "" and opts.wheel ~= "",
+    "service, serial and wheel expect a value")
+if not opts.ws:match("^wss?://") then
+    error(("'%s' is not a websocket URL — see the usage comment at the top of gui.lua"):format(opts.ws))
 end
-
-for _, arg in ipairs(args) do
-    if arg == "help" then
-        print(USAGE)
-        shutdown()
-        return
-    end
-    local key, value = arg:match("^([%w%-]+)=(.*)$")
-    if key then
-        set_option((key:gsub("%-", "_")), value)
-    elseif arg:match("^wss?://") then
-        opts.ws = arg
-    else
-        error(("unexpected argument '%s'; run with the argument 'help'"):format(arg))
-    end
-end
+assert(#args <= 1, ("unexpected argument '%s' — see the usage comment at the top of gui.lua")
+    :format(args[2] or "?"))
+check_args { service = true, serial = true, wheel = true, tune = true }
 
 --- The tuner's CAN transport speaks to cart.lua's service channel, which sits
 --- one port above the control websocket on the same host.

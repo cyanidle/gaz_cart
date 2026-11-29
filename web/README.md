@@ -7,7 +7,7 @@ that needs nothing but HTTP — no radapter, no Qt, no install on the operator
 machine. The cart itself hosts everything:
 
 ```
-browser ──HTTP──► webgui.lua FileServer (web/build.web, default :8080)
+browser ──HTTP──► webgui.lua HttpServer (web/build.web, default :8080)
 browser ──json ws──► webgui.lua hub (default :6082)
 webgui.lua ──msgpack ws──► cart.lua service channel (default :6081)
 webgui.lua ──msgpack ws──► cart.lua control channel (default :6080)
