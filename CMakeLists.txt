@@ -80,7 +80,7 @@ endif()
 if(NOT CMAKE_CROSSCOMPILING AND TARGET radapter)
     enable_testing()
     foreach(script config_defs drive_mux joystick_axes teleop_switch tuner_help i18n
-                    tuner_output serial_parse webgui_bridge)
+                    tuner_output serial_parse webgui_bridge qml_ui)
         add_test(NAME ${script}
             COMMAND $<TARGET_FILE:radapter> ${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.lua)
         set_tests_properties(${script} PROPERTIES TIMEOUT 30)

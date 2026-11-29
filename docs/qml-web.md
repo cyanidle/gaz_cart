@@ -1,135 +1,133 @@
 # One QML codebase for the desktop GUI and the browser
 
-Status: design + first slice. The desktop `gui.lua` (Qt Quick windows) and the
-browser `webgui.lua` (a pureqml/qmlcore page) currently keep **two** QML trees
-that render the same panels. This document fixes the target architecture: the
-panels are shared sources, each platform supplies a thin shell, and the engine
-itself (radapter) learns to serve QML over HTTP, with its own C++ QML-to-JS
-compiler — no Python toolchain, no second QML tree.
+Status: the shared tree exists and renders in both worlds. `ui/Widget/` (Slider,
+NumField, Button, Chart, ParamRow, ParamHelp) and `ui/Panel/TunerPanel.qml` are
+plain Qt Quick sources; the desktop loads them with `import "../Widget"` and the
+browser gets the very same files compiled and served by the engine's qmlcore.
+Verified by loading `ui/Panel/TunerPanel.qml` in Qt Quick (`qmlscene`,
+offscreen) and by serving it through `QmlPage` + `HttpServer` to headless Chrome
+— same texts, same geometry. The desktop shells still host the old `qml/Tuner.qml`
+and the browser entry (`webgui.lua`) still serves the old `web/` tree; wiring
+both to `ui/` is the remaining step (see Migration order).
+
+## What the shared dialect is
+
+The subset Qt Quick and qmlcore both accept, verified file by file:
+
+- `import QtQuick;` first (qmlcore skips imports), then `import "<dir>"` for the
+  sibling component directories.
+- Types: `Item`, `Rectangle`, `Text`, `TextInput`, `Image`, `MouseArea`,
+  `Canvas`, `Row`, `Column`, `Flickable`, `Repeater`, `ListModel` — plus the
+  shared components themselves.
+- Layout by anchors (`fill`, `centerIn`, four sides, both centers, margins) to
+  `parent` **or to a sibling by id**, `x`/`y`/`width`/`height`, `spacing`.
+- `property <type> name`, `property alias name: id.prop`, `readonly property`,
+  `signal`, `function`, `Component.onCompleted`, dotted properties
+  (`font.pixelSize`, `anchors.fill`).
+- Bindings are lazy and an imperative write breaks one, as in QML. Avoid object
+  literals inside a *binding* (assign them in a function/`onCompleted`), avoid
+  Qt-only enums on shared types (use `TextInput.AlignHCenter`-style names — the
+  runtime provides them), and never name a function parameter like a property
+  (parameters are not qualified, properties are).
+
+Platform-specific parts stay thin and live in the shells: the file dialogs of
+the nav view, the web's browser download, the desktop's serial-only diagnostics.
+`Chart` is shared (a `Canvas` with the paint code in `ui/Widget/Chart.qml`), so
+no chart per platform is needed.
 
 ## What exists today
 
-Desktop (`qml/`, Qt Quick, Qt 6.10):
+Desktop (`qml/`): `TunerWindow.qml`, `DiagWindow.qml`, `TeleopWindow.qml`,
+`NavWindow.qml` shells, `Tuner.qml` (602), `Diag.qml`, `TeleopView.qml`,
+`NavView.qml`, `ParamHelp.qml`, `LangSwitch.qml`, `Num/`, `Tr/`.
 
-| file | role |
-|---|---|
-| `TunerWindow.qml`, `DiagWindow.qml`, `TeleopWindow.qml`, `NavWindow.qml` | `ApplicationWindow` shells (~20 lines each) |
-| `Tuner.qml` (602), `Diag.qml` (141), `TeleopView.qml` (383), `NavView.qml` (459) | the views |
-| `ParamHelp.qml` (234), `LangSwitch.qml`, `Num/`, `Tr/` | widgets + singletons |
+Shared (`ui/`): `Widget/{Slider,NumField,Button,Chart,ParamRow,ParamHelp}.qml`,
+`Panel/TunerPanel.qml`.
 
-Browser (`web/src/`, pureqml/qmlcore dialect):
-
-| file | desktop counterpart |
-|---|---|
-| `app.qml` (315) — one page, three tabs | the four window shells |
-| `TunerPanel.qml` (353), `DiagPanel.qml`, `TeleopPanel.qml`, `NavPanel.qml` | `Tuner.qml`, `Diag.qml`, `TeleopView.qml`, `NavView.qml` |
-| `ParamRow.qml`, `Slider.qml`, `NumField.qml`, `ParamHelp.qml`, `Chart.qml`, `TrTable.qml` | inline controls + `Num/`, `Tr/` |
-
-The content is ~80 % identical; the differences are the model plumbing, the
-chrome text lookup, the control primitives, charts, and the platform extras
-(Qt file dialogs / browser file I/O, DOM keyboard events).
+Browser: `webgui.lua` + `web/src` (the old pureqml/qmlcore tree, still what the
+script serves; `web/` is not in the repository state any more — the entry point
+is being replaced by `QmlPage` over `ui/`).
 
 ## Target layout
 
 ```
 ui/                         shared QML sources, compiled by BOTH platforms
   Panel/TunerPanel.qml      one panel = one shared file (view only)
-  Panel/DiagPanel.qml
-  Panel/TeleopPanel.qml
-  Panel/NavPanel.qml
-  Widget/ParamRow.qml  Slider.qml  NumField.qml  ParamHelp.qml  Chart.qml
+  Panel/DiagPanel.qml       (next)
+  Panel/TeleopPanel.qml     (next)
+  Panel/NavPanel.qml        (next)
+  Widget/ParamRow.qml  Slider.qml  NumField.qml  ParamHelp.qml  Chart.qml  Button.qml
 qml/                        desktop shells (thin)
   TunerWindow.qml           ApplicationWindow + shared TunerPanel{view: …}
-  GuiView.qml               desktop view adapter over the GuiModel property map
 web/                        browser shell (thin)
-  src/app.qml               tab host + shared panels with the hub adapter
-  src/HubView.qml           browser view adapter over the JSON pushes
+  webgui.lua                QmlPage over ui/ + the json hub
 ```
 
-The view contract — what a shared panel may touch — is a duck type, one for
-every panel:
+The view contract — what a shared panel may touch — is a flat property set:
 
 ```
-view.params      list of {id, label, unit, min, max, step, value, …}
-view.status      localized status line
-view.wheel, view.wheels, view.transport, view.diagnostics, view.readback
-view.targetMax, view.maxVoltage, view.minVoltage, view.lang
-view.send(msg)   the panel's commands, in the same shapes the windows send today
-view.tr.t(key), view.tr.tf(key, args)      chrome text
+panel.tr / panel.tr.t(key) / panel.tr.tf(key, args)    chrome text
+panel.send(msg)                                        the panel's commands
+panel.params, panel.status, panel.wheel, panel.history
+panel.targetMax, panel.maxVoltage, panel.minVoltage, panel.canReadBack
+panel.lang                                             chrome language
 ```
 
-`send()` and the model text stay Lua-side, exactly as today.
+`send()` and the model text stay Lua-side, exactly as today: the desktop shell
+binds them to the GuiModel (`model.send(msg)`), the browser shell to the json
+hub view (`view.send(msg)`).
 
-## Sharing mechanism (proven in a PoC)
+## Sharing mechanism
 
-* **qmlcore accepts a list of source dirs**: `.manifest` `{"sources": ["src",
-  "../ui"]}` — `qmlcore/build` iterates the list, so the shared files are
-  compiled into the same page.
+* **qmlcore compiles a page tree**: `QmlPage` calls `qmlcore::CompilePage(path)`,
+  which compiles the entry file *and* every `.qml` in each directory it
+  `import`s, each into its own component factory. No manifest, no build step.
 * **The desktop finds the same files through a relative directory import**:
-  `import "../ui"` in the shell. Verified with Qt 6 `qmlscene`: the shared
-  panel instantiates and its bindings evaluate.
-* **The shared files carry `import QtQuick;`** — qmlcore ignores the import
-  line, Qt Quick needs it. Both toolchains accept `;` statement terminators
-  (qmlcore requires them, Qt Quick tolerates them).
-* **Dialect subset** (what a shared file may use): `Item`/`Text`/`Row`/
-  `Column`/`Rectangle`/`Image`/`MouseArea`, typed properties, parameterless
-  signals, `function`, bindings, `id`. NOT allowed in shared files (shell
-  level): `Component.onCompleted` / `constructor`, imports other than
-  `QtQuick`, object literals in bindings, Qt-only or qmlcore-only types.
-* **Platform-provided names**: `Slider`, `NumField`, `Chart`, `Tr` resolve per
-  platform — the desktop shell brings Qt Quick Controls wrappers with the same
-  property surface the web controls already have (`min/max/step/value` +
-  `moved`), the web keeps its own controls.
+  `import "../Widget"` inside `ui/Panel/TunerPanel.qml`; verified with Qt 6
+  `qmlscene` offscreen.
+* **Dialect rules** as above; both toolchains accept `;` terminators.
+* **Platform-provided names**: `tr` (a text lookup object) is a property, so
+  no singleton is required; the shells pass `Tr` (desktop) or their own lookup.
 
-PoC: `shared/PoCPanel.qml` (one file) compiled by qmlcore into
-`build.web/qml.app.js` and instantiated by `qmlscene` — both green. The PoC
-lives in the session scratchpad; it is the acceptance test for the mechanism.
+Verification: `tests/qml_ui.lua` (ctest, gaz_cart) compiles the shared tree
+through `QmlPage` and checks the components, the delegate factory and the anchor
+markers; the browser render is verified by hand with headless Chrome
+(`--dump-dom`) against a served page, and the desktop side with
+`QT_QPA_PLATFORM=offscreen qml native.qml`.
 
 ## Radapter: HttpServer, Lua routes, QML over HTTP
 
-The engine side grows three pieces (all new in this iteration):
+The engine side has three pieces:
 
-1. **`HttpServer` worker** (renamed from `FileServer`, Qt `QHttpServer`
-   underneath): static files from `root` (index, content types, traversal
-   refused) and **Lua routes**: `server:Route(path, handler)`; the handler
-   gets `{method, path, url, query, headers, body}` and returns a string
-   (200 text/plain) or `{status, headers, content_type, body}`. Handlers run
-   synchronously on the loop thread (`radapter::CallLuaSync`); a handler that
-   awaits is rejected. `root` is optional — a routes-only server is legal.
-2. **QML → HTTP**: a separate **`QmlPage` worker** compiles a QML file with the
-   engine's qmlcore and exposes `CreateHttpHandler()` — a native handler
-   (`radapter::http::Handler`) `HttpServer:Route` mounts in place of a Lua
-   function. It needs no GUI build and no `--gui`: it never instantiates QML,
-   only compiles it (QtCore only), and serves the bootstrap page, the compiled
-   component and the qmlcore runtime; with `hub=<port>` the page opens the json
-   view hub on its own hostname.
-3. **C++ qmlcore** (`radapter/src/qmlcore/`): the Python qmlcore toolchain is
-   replaced by a C++ compiler in the engine — same job (QML → JS for the
-   page), our subset only. It is inspired by pureqml/qmlcore's design (one JS
-   factory per component over a small runtime), but the Python toolchain is not
-   needed at all any more: lexer → parser → AST → JS emitter plus a small JS
-   runtime (`qrc`, `src/qmlcore/runtime.js`), and `CreateHttpHandler()` calls it
-   at runtime — serving QML needs no build step and no venv. The runtime speaks
-   the radapter view contract (`model` + `send()` + `__qc.connect(url)`), so the
-   shared panels run unchanged in both worlds.
-
-Why in C++ and in the engine: the page must be produced by the same process
-that owns the model — no separate build pipeline, no duplicated toolchain, and
-the compiler is versioned together with the runtime it targets.
+1. **`HttpServer` worker** (Qt `QHttpServer` underneath): static files from an
+   optional `root` (index, content types, traversal refused) and **Lua routes**
+   (`server:Route(path, handler)`; a trailing `/` makes it a prefix).
+2. **`QmlPage` worker** (headless, no GUI build): compiles a QML page tree with
+   the engine's qmlcore and exposes `CreateHttpHandler()` — a native
+   `radapter::http::Handler` `HttpServer:Route` mounts in place of a Lua
+   function. It serves the bootstrap page, the compiled components and the
+   qmlcore runtime.
+3. **C++ qmlcore** (`radapter/src/qmlcore/`): the Python toolchain replaced by a
+   compiler in the engine (lexer → parser → AST → JS factory + a small JS
+   runtime in a Qt resource). Inspired by pureqml/qmlcore's design, but the
+   Python toolchain is not needed at all any more.
 
 ## Migration order (each step shippable)
 
-1. widgets: `Slider`, `NumField`, `Chart`, `ParamHelp`, `ParamRow` → `ui/`
-2. `TunerPanel` (biggest payoff; both entry points)
-3. `DiagPanel`
-4. `TeleopPanel` (DOM keyboard events vs Qt `keyDown` signals stay in shells)
-5. `NavPanel` (canvas + file dialogs: the shells keep the platform I/O)
-6. delete the duplicated files, keep the shells
+1. ~~widgets → `ui/`~~ done; ~~`TunerPanel`~~ done (compiles and renders on both
+   sides; both entry points still serve the old trees)
+2. desktop: `qml/Tuner.qml` becomes a thin adapter over `ui/Panel/TunerPanel.qml`
+   (GuiModel → the flat property set, `Tr` for text) + the serial-only extras
+3. browser: `webgui.lua` serves `ui/Panel/TunerPanel.qml` through `QmlPage`
+   (json hub view → the same flat properties), `web/src` deleted
+4. `DiagPanel`, then `TeleopPanel` (DOM keyboard events vs Qt `keyDown` stay in
+   the shells), then `NavPanel` (canvas + file dialogs, the shells keep the I/O)
+5. packaging: ship `ui/` next to `qml/` in the gui DEB
 
 ## Follow-up work (not in this iteration)
 
-* Finish the C++ compiler: anchors/layouts, `Repeater`/models, images, text
-  metrics, the full control catalog, diagnostics.
-* Bridge the GuiModel to the page runtime (push channel + property updates).
-* Wire `webgui.lua` to `HttpServer` + `qml:CreateHttpHandler()`, drop
-  `web/src` entirely, and re-run the headless-Chrome E2E.
+* `qmlcore` polish: text metrics/implicit sizes for centered labels, images,
+  `Timer`, the full control catalog, better diagnostics for a binding loop.
+* Bridge the GuiModel to a served page runtime (a page over the GuiModel without
+  a JSON hub) — not needed while `webgui.lua` owns the hub.
+

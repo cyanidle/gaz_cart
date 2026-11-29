@@ -1,0 +1,368 @@
+import QtQuick;
+import "../Widget";
+
+/// The tuner view: the speed chart, the drive controls (target speed, direct
+/// voltage, the voltage range), the module command buttons and the parameter
+/// rows with hover help. It talks to the model only through its properties and
+/// `send()`, so the desktop window and the browser page instantiate this very
+/// file — the shells differ (a GuiModel-backed window vs a JSON-hub page), the
+/// panel does not.
+///
+/// The per-phase aux chart is absent: the CAN transport (the one the browser
+/// page always uses) carries the per-wheel state snapshot only.
+Item {
+    id: panel;
+
+    property var tr;
+    property var send;
+    property var params: [];
+    property string status: "";
+    property string wheel: "";
+    /// The chrome language, so the chart legend is rebuilt on a switch.
+    property string lang: "";
+    property real targetMax: 5.0;
+    property real maxVoltage: 10.0;
+    property real minVoltage: -10.0;
+    property bool canReadBack: true;
+    property var history: [];
+    property bool diagnostics: false;
+    /// Chart series carry translated legend labels, so they are rebuilt when the
+    /// language changes (the dialect's object syntax does not survive a binding).
+    property var speedSeries: [];
+
+    property int rowLabelWidth: 200;
+    property int rowFieldWidth: 90;
+    property int rowUnitWidth: 80;
+
+    onParamsChanged: { panel.syncParams() }
+    onLangChanged: { panel.buildSeries() }
+    onTrChanged: { panel.buildSeries() }
+
+    ListModel {
+        id: paramModel;
+    }
+
+    function syncParams() {
+        paramModel.clear();
+        var rows = panel.params || [];
+        for (var i = 0; i < rows.length; i++)
+            paramModel.append(rows[i]);
+    }
+
+    function buildSeries() {
+        if (!panel.tr)
+            return;
+        panel.speedSeries = [
+            { key: "act", color: "#27ae60", width: 2, label: panel.tr.t("series_actual") },
+            { key: "tgt", color: "#e74c3c", width: 2, dash: true, label: panel.tr.t("series_target") }
+        ];
+    }
+
+    function decimalsOf(step) {
+        var d = 0;
+        while (step < 0.999 && d < 5) {
+            step *= 10;
+            d++;
+        }
+        return d;
+    }
+
+    function fmt3(v) {
+        return v.toFixed(3);
+    }
+
+    function fmt1(v) {
+        return v.toFixed(1);
+    }
+
+    /// Narrowing the voltage range must not leave a voltage applied that the
+    /// slider can no longer show: re-send the clamped value.
+    function clampVoltage() {
+        var clamped = Math.max(panel.minVoltage, Math.min(panel.maxVoltage, voltSlider.value));
+        if (Math.abs(clamped - voltSlider.value) > 1e-9) {
+            voltSlider.value = clamped;
+            panel.sendVoltage();
+        }
+    }
+
+    function sendTarget() {
+        panel.send({ target: tgtSlider.value });
+        statusLabel.text = panel.tr.tf("tune_target_status", [tgtSlider.value.toFixed(3)]);
+    }
+
+    function sendVoltage() {
+        panel.send({ voltage: voltSlider.value });
+        statusLabel.text = panel.tr.tf("tune_direct_status", [voltSlider.value.toFixed(3)]);
+    }
+
+    Chart {
+        id: speedChart;
+        anchors.top: panel.top;
+        anchors.left: panel.left;
+        anchors.right: panel.right;
+        anchors.topMargin: 8;
+        height: 190;
+        samples: panel.history;
+        series: panel.speedSeries;
+        title: panel.tr.t("chart_speed");
+        windowS: 20.0;
+    }
+
+    Row {
+        id: targetRow;
+        anchors.top: speedChart.bottom;
+        anchors.left: panel.left;
+        anchors.right: panel.right;
+        anchors.topMargin: 10;
+        spacing: 8;
+
+        Text {
+            width: panel.rowLabelWidth;
+            text: panel.tr.t("tune_target_speed");
+            color: "#333333";
+            font.pixelSize: 12;
+        }
+
+        Slider {
+            id: tgtSlider;
+            // Wheel speed the module regulates, rad/s; the module clamps to what
+            // its own rail can deliver.
+            width: targetRow.width - panel.rowLabelWidth - panel.rowFieldWidth - panel.rowUnitWidth - 40;
+            min: -panel.targetMax;
+            max: panel.targetMax;
+            step: 0.05;
+            property double lastSend: 0;
+            onMoved: {
+                var now = Date.now();
+                if (now - tgtSlider.lastSend > 150) {
+                    tgtSlider.lastSend = now;
+                    panel.sendTarget();
+                }
+            }
+            onPressedChanged: {
+                if (!tgtSlider.pressed)
+                    panel.sendTarget();
+            }
+        }
+
+        NumField {
+            id: tgtField;
+            fieldWidth: panel.rowFieldWidth;
+            minValue: -panel.targetMax;
+            maxValue: panel.targetMax;
+            text: panel.fmt3(tgtSlider.value);
+            onAccepted: {
+                tgtSlider.value = Math.max(-panel.targetMax, Math.min(panel.targetMax, tgtField.parsedValue));
+                panel.sendTarget();
+            }
+        }
+
+        Text {
+            width: panel.rowUnitWidth;
+            text: panel.tr.t("unit_rad_s");
+            color: "#888888";
+            font.pixelSize: 11;
+        }
+    }
+
+    Row {
+        id: voltRow;
+        anchors.top: targetRow.bottom;
+        anchors.left: panel.left;
+        anchors.right: panel.right;
+        anchors.topMargin: 8;
+        spacing: 8;
+
+        Text {
+            width: panel.rowLabelWidth;
+            text: panel.tr.t("tune_direct_voltage");
+            color: "#333333";
+            font.pixelSize: 12;
+        }
+
+        Slider {
+            id: voltSlider;
+            width: voltRow.width - panel.rowLabelWidth - panel.rowFieldWidth - panel.rowUnitWidth - 40;
+            min: panel.minVoltage;
+            max: panel.maxVoltage;
+            step: 0.05;
+            property double lastSend: 0;
+            onMoved: {
+                var now = Date.now();
+                if (now - voltSlider.lastSend > 150) {
+                    voltSlider.lastSend = now;
+                    panel.sendVoltage();
+                }
+            }
+            onPressedChanged: {
+                if (!voltSlider.pressed)
+                    panel.sendVoltage();
+            }
+        }
+
+        NumField {
+            id: voltField;
+            fieldWidth: panel.rowFieldWidth;
+            minValue: panel.minVoltage;
+            maxValue: panel.maxVoltage;
+            text: panel.fmt3(voltSlider.value);
+            onAccepted: {
+                voltSlider.value = Math.max(panel.minVoltage, Math.min(panel.maxVoltage, voltField.parsedValue));
+                panel.sendVoltage();
+            }
+        }
+
+        Text {
+            width: panel.rowUnitWidth;
+            text: panel.tr.t("unit_v");
+            color: "#888888";
+            font.pixelSize: 11;
+        }
+    }
+
+    /// Voltage slider range: the module's ceiling moves with the rail, so the
+    /// useful range is editable here instead of only on the command line.
+    Row {
+        id: rangeRow;
+        anchors.top: voltRow.bottom;
+        anchors.left: panel.left;
+        anchors.right: panel.right;
+        anchors.topMargin: 8;
+        spacing: 8;
+
+        Text {
+            width: panel.rowLabelWidth;
+            text: panel.tr.t("tune_voltage_range");
+            color: "#555555";
+            font.pixelSize: 12;
+        }
+
+        Item {
+            width: rangeRow.width - panel.rowLabelWidth - 2 * panel.rowFieldWidth - 24;
+            height: 1;
+        }
+
+        NumField {
+            id: voltMinField;
+            fieldWidth: panel.rowFieldWidth;
+            minValue: -40;
+            maxValue: 0;
+            text: panel.fmt1(panel.minVoltage);
+            onAccepted: {
+                panel.minVoltage = Math.min(0, Math.max(-40, voltMinField.parsedValue));
+                voltMinField.text = panel.minVoltage.toFixed(1);
+                panel.clampVoltage();
+            }
+        }
+
+        NumField {
+            id: voltMaxField;
+            fieldWidth: panel.rowFieldWidth;
+            minValue: 0;
+            maxValue: 40;
+            text: panel.fmt1(panel.maxVoltage);
+            onAccepted: {
+                panel.maxVoltage = Math.max(0, Math.min(40, voltMaxField.parsedValue));
+                voltMaxField.text = panel.maxVoltage.toFixed(1);
+                panel.clampVoltage();
+            }
+        }
+    }
+
+    Row {
+        id: buttonRow;
+        anchors.top: rangeRow.bottom;
+        anchors.left: panel.left;
+        anchors.right: panel.right;
+        anchors.topMargin: 8;
+        spacing: 8;
+
+        Button {
+            // Zeroes the drive sliders and both set-points; parameters stay.
+            text: panel.tr.t("tune_reset");
+            onClicked: {
+                tgtSlider.value = 0;
+                voltSlider.value = 0;
+                panel.send({ zero: true });
+                statusLabel.text = panel.tr.t("tune_reset_status");
+            }
+        }
+
+        Button {
+            text: panel.tr.t("window_diag");
+            onClicked: { panel.send({ open: "diag" }) }
+        }
+
+        Button {
+            text: panel.tr.t("tune_calibrate");
+            onClicked: { panel.send({ calibrate: true }) }
+        }
+
+        Button {
+            // Pulses the bridge to clear a latched gate-driver fault; the
+            // set-points stay zero, unlike the reset button above.
+            text: panel.tr.t("tune_driver_reset");
+            onClicked: { panel.send({ driver_reset: true }) }
+        }
+
+        Button {
+            visible: panel.canReadBack;
+            text: panel.tr.t("tune_readback");
+            onClicked: { panel.send({ readback: true }) }
+        }
+    }
+
+    Flickable {
+        id: paramScroll;
+        anchors.top: buttonRow.bottom;
+        anchors.bottom: telemetryLabel.top;
+        anchors.left: panel.left;
+        anchors.right: panel.right;
+        anchors.topMargin: 8;
+        anchors.bottomMargin: 4;
+
+        Column {
+            id: paramColumn;
+            width: paramScroll.width;
+            spacing: 4;
+
+            Repeater {
+                model: paramModel;
+                delegate: ParamRow {
+                    width: paramColumn.width;
+                    /// `tr`/`send`/`note` land before `param`: a parameter push
+                    /// fires the row's help bindings the moment `param` lands.
+                    tr: panel.tr;
+                    send: panel.send;
+                    note: statusLabel;
+                    labelWidth: panel.rowLabelWidth;
+                    fieldWidth: panel.rowFieldWidth;
+                    unitWidth: panel.rowUnitWidth;
+                    param: model;
+                }
+            }
+        }
+    }
+
+    Text {
+        id: telemetryLabel;
+        anchors.bottom: statusLabel.top;
+        anchors.left: panel.left;
+        anchors.right: panel.right;
+        anchors.bottomMargin: 4;
+        text: panel.status ? panel.status : panel.tr.t("tune_no_telemetry");
+        color: "#555555";
+        font.pixelSize: 12;
+    }
+
+    Text {
+        id: statusLabel;
+        anchors.bottom: panel.bottom;
+        anchors.left: panel.left;
+        anchors.right: panel.right;
+        wrapMode: Text.WordWrap;
+        color: "#444444";
+        font.pixelSize: 12;
+        text: panel.tr.t("tune_hint");
+    }
+}

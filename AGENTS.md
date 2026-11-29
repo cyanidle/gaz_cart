@@ -99,6 +99,15 @@ tree dirty — every coherent step lands in a commit before you move on:
   keys + call sites) / `tests/tuner_help.lua` fail.
 - `gui.lua` — tuning GUI: the tuner window plus the nav and teleop views;
   connects to `cart.lua`'s websockets from another host.
+- `ui/` — the QML sources **both** front ends share: `Widget/` (Slider,
+  NumField, Button, Chart, ParamRow, ParamHelp) and `Panel/` (the tuner panel
+  today). They are plain Qt Quick files, loaded by the desktop with
+  `import "../Widget"`, and compiled into a browser page by radapter's qmlcore
+  (`QmlPage` + `HttpServer`) — see `docs/qml-web.md` for the dialect both
+  accept (anchors to `parent` or a sibling id, Row/Column, Repeater/ListModel,
+  Canvas paint, lazy bindings; no object literals inside a binding, no Qt Quick
+  Controls in a shared file). `tests/qml_ui.lua` compiles the shared tree;
+  `webgui.lua` serves it.
 - `plugins/joystick/` — native `gaz_joystick` plugin: a HID **source** worker for the
   Universal RC Joystick (`/dev/hidraw*`) that emits `{axes, buttons, raw}`.
   `nodes/joystick.lua` turns it into a drive source (throttle on one axis, turn
