@@ -3,19 +3,27 @@
 --  machine needs nothing but a browser: no radapter, no Qt, no install.
 --
 --      radapter webgui.lua [ws://HOST:PORT] [http=PORT] [gui=PORT]
---                          [control=ws://HOST:PORT] [wheel=fl] [web=DIR]
+--                          [control=ws://HOST:PORT] [wheel=fl]
 --
---  Serves the static web GUI (web/, built with qmlcore — see web/README.md)
---  over plain HTTP and bridges it to both of cart.lua's websockets, so a
---  browser gets everything gui.lua gives the desktop operator:
+--  Serves the **shared** GUI (ui/Panel/TunerPanel.qml, the very file the desktop
+--  tuner window hosts) through radapter's QmlPage worker and bridges it to both
+--  of cart.lua's websockets, so a browser gets what gui.lua gives the desktop
+--  operator without a second QML tree:
 --
---    http=PORT    HttpServer worker with the built UI (default 8080)
+--    http=PORT    HttpServer worker serving the page (default 8080)
 --    gui=PORT     json websocket the pages connect to (default 6082; 6080/6081
 --                 belong to cart.lua)
 --    ws://…       cart service websocket the tuner drives (default
 --                 ws://127.0.0.1:6081 — webgui.lua sits on the same Pi)
 --    control=…    cart control websocket carrying teleop and nav (default
 --                 ws://127.0.0.1:6080)
+--
+--  The panel speaks the tuner model's own property names (params, status,
+--  target_max_rad_s, max_voltage, min_voltage, readback, lang, diag), so the
+--  page is bound to the hub key for key by radapter's `__qc.bridge` — no shell
+--  QML at all. The chrome strings travel as `{tuner={strings={ru=…,en=…}}}`,
+--  read from qml/Tr/Tr.qml (mods/ui_strings.lua), so the desktop table is the
+--  browser table too.
 --
 --  The tuner logic stays in mods/tuner.lua: this script injects the tuner with
 --  hub views instead of local windows (Tuner.new{view=…, diag_view=…}), so the
@@ -28,6 +36,7 @@
 --  windows, with the binary payloads (costmap, map image) carried as base64 so
 --  they survive the json hub — the file the desktop FileDialog picked is read
 --  by the page itself instead, and saved back through a browser download.
+--  Their panels are not migrated into ui/ yet: the browser page shows the tuner.
 --  Nothing here knows a parameter or a planner: params, hover help, status
 --  lines and both languages ride the model from Lua, exactly as they do into
 --  the desktop windows.
@@ -49,39 +58,48 @@ local function port(name, fallback)
 end
 
 local opts = {
-    service = get_arg(1, "ws://127.0.0.1:6081"),
+    service = get_arg("service", get_arg(1, "ws://127.0.0.1:6081")),
     control = get_arg("control", "ws://127.0.0.1:6080"),
     http = port("http", 8080),
     gui = port("gui", 6082),
     wheel = get_arg("wheel", "fl"),
-    web = get_arg("web", "web/build.web"),
 }
-assert(opts.control ~= "" and opts.wheel ~= "" and opts.web ~= "",
-    "control, wheel and web expect a value")
+assert(opts.control ~= "" and opts.wheel ~= "",
+    "control and wheel expect a value")
 if not opts.service:match("^wss?://") then
     error(("'%s' is not a websocket URL — see the usage comment at the top of webgui.lua"):format(opts.service))
 end
 assert(#args <= 1, ("unexpected argument '%s' — see the usage comment at the top of webgui.lua")
     :format(args[2] or "?"))
-check_args { control = true, http = true, gui = true, wheel = true, web = true }
+check_args { service = true, control = true, http = true, gui = true, wheel = true }
 
--- ---- Static UI ---------------------------------------------------------------
+-- ---- The page: the shared tuner panel -----------------------------------------
+-- ui/Panel/TunerPanel.qml is the file the desktop window hosts; radapter's
+-- QmlPage compiles it (and the widgets it imports) and serves it as a browser
+-- page. The panel's properties are the tuner model's keys, so the hub bridge in
+-- radapter's bootstrap binds the model to it without a shell.
 
-local web_root = opts.web
-if web_root:sub(1, 1) ~= "/" then
-    web_root = SCRIPT_DIR .. "/" .. web_root
-end
-local probe = io.open(web_root .. "/index.html", "r")
-if probe then
-    probe:close()
-else
-    error(("no built UI at %s; build it first — see web/README.md"):format(web_root))
-end
-HttpServer { port = opts.http, root = web_root }
+local ui_strings = require "mods.ui_strings"
+local strings = ui_strings.load(SCRIPT_DIR .. "/qml/Tr/Tr.qml")
+
+local http = HttpServer { port = opts.http }
+local page = QmlPage {
+    url = SCRIPT_DIR .. "/ui/Panel/TunerPanel.qml",
+    title = "gaz cart",
+    hub = opts.gui,
+    view = "tuner",
+}
+http:Route("/", page:CreateHttpHandler())
 
 -- ---- Browser hub -------------------------------------------------------------
 
 local hub = WebsocketServer { name = "webgui", port = opts.gui, protocol = "json" }
+
+---The chrome strings the panel's `tr` lookup answers from: one table for both
+---platforms (read from qml/Tr/Tr.qml), pushed with the language.
+local function push_strings()
+    hub { tuner = { strings = strings, lang = i18n.lang } }
+end
 
 ---One model namespace as an injectable view (mods/tuner.lua): whatever the
 ---tuner pushes through it is broadcast to every connected page as
@@ -186,6 +204,7 @@ end
 local function take_lang(lang)
     -- the tuner re-labels its own rows and switches i18n for everything
     tuner:set_lang(lang)
+    push_strings()
     if nav_io then
         local args = nav_io.args
         nav_status(nav_io.key, table.unpack(args, 1, args.n))
@@ -284,6 +303,7 @@ end)
 pipe(hub.events, function(ev)
     local event = json_decode(tostring(ev))
     if event.connected then
+        push_strings()
         tuner:_push_initial()
         if tuner.diag_view then tuner:_push_diagnostics() end
     end

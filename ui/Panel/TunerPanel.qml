@@ -20,12 +20,19 @@ Item {
     property string wheel: "";
     /// The chrome language, so the chart legend is rebuilt on a switch.
     property string lang: "";
-    property real targetMax: 5.0;
-    property real maxVoltage: 10.0;
-    property real minVoltage: -10.0;
-    property bool canReadBack: true;
+    // The names are the tuner model's own keys (mods/tuner.lua pushes them), so
+    // a shell that bridges a model needs no translation table: the desktop
+    // GuiModel and the browser hub both feed this panel key for key.
+    property real target_max_rad_s: 5.0;
+    property real max_voltage: 10.0;
+    property real min_voltage: -10.0;
+    property bool readback: true;
     property var history: [];
     property bool diagnostics: false;
+    /// One live {tgt_rad_s, act_rad_s} sample (the model's `diag`); the panel
+    /// keeps the last 21 s of them for the chart, so no shell does it.
+    property var diag;
+    onDiagChanged: { panel.addSample(panel.diag) }
     /// Chart series carry translated legend labels, so they are rebuilt when the
     /// language changes (the dialect's object syntax does not survive a binding).
     property var speedSeries: [];
@@ -49,8 +56,19 @@ Item {
             paramModel.append(rows[i]);
     }
 
-    function buildSeries() {
-        if (!panel.tr)
+    /// One chart sample from the model's live `diag` push (wheel rad/s).
+    function addSample(sample) {
+        if (!sample || sample.act_rad_s === undefined)
+            return;
+        var now = Date.now() / 1000;
+        var list = (panel.history || []).slice();
+        list.push({ t: now, tgt: sample.tgt_rad_s, act: sample.act_rad_s });
+        while (list.length > 0 && list[0].t < now - 21.0)
+            list.shift();
+        panel.history = list;
+    }
+
+    function buildSeries() {        if (!panel.tr)
             return;
         panel.speedSeries = [
             { key: "act", color: "#27ae60", width: 2, label: panel.tr.t("series_actual") },
@@ -78,7 +96,7 @@ Item {
     /// Narrowing the voltage range must not leave a voltage applied that the
     /// slider can no longer show: re-send the clamped value.
     function clampVoltage() {
-        var clamped = Math.max(panel.minVoltage, Math.min(panel.maxVoltage, voltSlider.value));
+        var clamped = Math.max(panel.min_voltage, Math.min(panel.max_voltage, voltSlider.value));
         if (Math.abs(clamped - voltSlider.value) > 1e-9) {
             voltSlider.value = clamped;
             panel.sendVoltage();
@@ -128,8 +146,8 @@ Item {
             // Wheel speed the module regulates, rad/s; the module clamps to what
             // its own rail can deliver.
             width: targetRow.width - panel.rowLabelWidth - panel.rowFieldWidth - panel.rowUnitWidth - 40;
-            min: -panel.targetMax;
-            max: panel.targetMax;
+            min: -panel.target_max_rad_s;
+            max: panel.target_max_rad_s;
             step: 0.05;
             property double lastSend: 0;
             onMoved: {
@@ -148,11 +166,11 @@ Item {
         NumField {
             id: tgtField;
             fieldWidth: panel.rowFieldWidth;
-            minValue: -panel.targetMax;
-            maxValue: panel.targetMax;
+            minValue: -panel.target_max_rad_s;
+            maxValue: panel.target_max_rad_s;
             text: panel.fmt3(tgtSlider.value);
             onAccepted: {
-                tgtSlider.value = Math.max(-panel.targetMax, Math.min(panel.targetMax, tgtField.parsedValue));
+                tgtSlider.value = Math.max(-panel.target_max_rad_s, Math.min(panel.target_max_rad_s, tgtField.parsedValue));
                 panel.sendTarget();
             }
         }
@@ -183,8 +201,8 @@ Item {
         Slider {
             id: voltSlider;
             width: voltRow.width - panel.rowLabelWidth - panel.rowFieldWidth - panel.rowUnitWidth - 40;
-            min: panel.minVoltage;
-            max: panel.maxVoltage;
+            min: panel.min_voltage;
+            max: panel.max_voltage;
             step: 0.05;
             property double lastSend: 0;
             onMoved: {
@@ -203,11 +221,11 @@ Item {
         NumField {
             id: voltField;
             fieldWidth: panel.rowFieldWidth;
-            minValue: panel.minVoltage;
-            maxValue: panel.maxVoltage;
+            minValue: panel.min_voltage;
+            maxValue: panel.max_voltage;
             text: panel.fmt3(voltSlider.value);
             onAccepted: {
-                voltSlider.value = Math.max(panel.minVoltage, Math.min(panel.maxVoltage, voltField.parsedValue));
+                voltSlider.value = Math.max(panel.min_voltage, Math.min(panel.max_voltage, voltField.parsedValue));
                 panel.sendVoltage();
             }
         }
@@ -247,10 +265,10 @@ Item {
             fieldWidth: panel.rowFieldWidth;
             minValue: -40;
             maxValue: 0;
-            text: panel.fmt1(panel.minVoltage);
+            text: panel.fmt1(panel.min_voltage);
             onAccepted: {
-                panel.minVoltage = Math.min(0, Math.max(-40, voltMinField.parsedValue));
-                voltMinField.text = panel.minVoltage.toFixed(1);
+                panel.min_voltage = Math.min(0, Math.max(-40, voltMinField.parsedValue));
+                voltMinField.text = panel.min_voltage.toFixed(1);
                 panel.clampVoltage();
             }
         }
@@ -260,10 +278,10 @@ Item {
             fieldWidth: panel.rowFieldWidth;
             minValue: 0;
             maxValue: 40;
-            text: panel.fmt1(panel.maxVoltage);
+            text: panel.fmt1(panel.max_voltage);
             onAccepted: {
-                panel.maxVoltage = Math.max(0, Math.min(40, voltMaxField.parsedValue));
-                voltMaxField.text = panel.maxVoltage.toFixed(1);
+                panel.max_voltage = Math.max(0, Math.min(40, voltMaxField.parsedValue));
+                voltMaxField.text = panel.max_voltage.toFixed(1);
                 panel.clampVoltage();
             }
         }
@@ -306,7 +324,7 @@ Item {
         }
 
         Button {
-            visible: panel.canReadBack;
+            visible: panel.readback;
             text: panel.tr.t("tune_readback");
             onClicked: { panel.send({ readback: true }) }
         }

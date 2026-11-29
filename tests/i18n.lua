@@ -1,7 +1,8 @@
 -- Self-checking test of the GUI localization:
 --   1. qml/Tr/Tr.qml carries the same keys in Russian and English, all non-empty,
 --      and no Russian entry is a leftover copy of the English one;
---   2. every Tr.t("key") / Tr.tf("key", …) the QML asks for exists;
+--   2. every Tr.t("key") / Tr.tf("key", …) the QML and the shared ui/ ask for
+--      exists;
 --   3. every key in the table is actually used by a window (no dead text);
 --   4. every key mods/i18n.lua carries for the Lua side has both languages.
 --   build/bin/radapter tests/i18n.lua
@@ -110,91 +111,43 @@ for key in pairs(ru) do
     end
 end
 
--- the web UI: the browser tuner's chrome strings live in web/src/TrTable.qml
--- as plain JS objects (one per language) pushed into the page's l10n store,
--- and reach the page either through qsTr(key) bindings or the table's own
--- t()/tf() calls from handlers and canvas redraws
-local web_text = read(REPO .. "/web/src/TrTable.qml")
-local function web_table_of(text, lang)
-    local entries = {}
-    local collecting = false
-    for line in text:gmatch("[^\n]+") do
-        if not collecting and line:match("^%s*this%." .. lang .. " = {%s*$") then
-            collecting = true
-        elseif collecting then
-            local key, value = line:match('^%s*([%w_]+):%s*"(.-)",%s*$')
-            if key then
-                entries[key] = value
-            elseif line:match("^%s*}%s*$") then
-                break
-            end
-        end
-    end
-    return entries
-end
-local web_ru = web_table_of(web_text, "ru")
-local web_en = web_table_of(web_text, "en")
-local web_count = 0
-for _ in pairs(web_ru) do web_count = web_count + 1 end
-assert(web_count > 40,
-    ("web/src/TrTable.qml parsed only %d Russian entries"):format(web_count))
-local web_en_count = 0
-for _ in pairs(web_en) do web_en_count = web_en_count + 1 end
-assert(web_count == web_en_count,
-    ("web/src/TrTable.qml has %d Russian and %d English entries")
-        :format(web_count, web_en_count))
-for key, value in pairs(web_ru) do
-    assert(value ~= "", ("web/src/TrTable.qml: '%s' has an empty Russian text"):format(key))
-    local english = web_en[key]
-    assert(english, ("web/src/TrTable.qml: '%s' exists in Russian but not in English"):format(key))
-    assert(english ~= "", ("web/src/TrTable.qml: '%s' has an empty English text"):format(key))
-    if value == english and not SAME_IN_BOTH[key] then
-        error(("web/src/TrTable.qml: '%s' is identical in both languages (%s)")
-            :format(key, value))
-    end
-    if not SAME_IN_BOTH[key] then
-        assert(value:find("[%a\128-\255]"), ("web '%s' has no text"):format(key))
-    end
-end
-for key in pairs(web_en) do
-    assert(web_ru[key], ("web/src/TrTable.qml: '%s' exists in English but not in Russian"):format(key))
-end
-
-local web_files = {
-    "web/src/app.qml", "web/src/TunerPanel.qml", "web/src/ParamRow.qml",
-    "web/src/ParamHelp.qml", "web/src/DiagPanel.qml", "web/src/Slider.qml",
-    "web/src/NumField.qml", "web/src/Chart.qml",
-    "web/src/TeleopPanel.qml", "web/src/NavPanel.qml",
+-- the shared UI (ui/): its chrome strings are looked up through the panel's
+-- `tr` property — the desktop shell fills it from qml/Tr/Tr.qml, the browser
+-- page gets the same table pushed over the hub (mods/ui_strings.lua parses that
+-- very file), so one table serves both platforms and every key a shared file
+-- asks for must exist in it
+local shared_files = {
+    "ui/Panel/TunerPanel.qml",
+    "ui/Widget/ParamRow.qml", "ui/Widget/ParamHelp.qml", "ui/Widget/Slider.qml",
+    "ui/Widget/NumField.qml", "ui/Widget/Chart.qml", "ui/Widget/Button.qml",
 }
-local web_usage = {}
-local web_requested = 0
-for _, name in ipairs(web_files) do
+local shared_requested = 0
+for _, name in ipairs(shared_files) do
     local text = read(REPO .. "/" .. name)
-    -- the key must end its argument: 'qsTr("source_" + name)' builds the key
-    -- at runtime, so its literal prefix is not a request for that key
-    local patterns = { 'qsTr%("([%w_]+)"[,%)]', 'tr%.tf%("([%w_]+)"[,%)]', 'tr%.t%("([%w_]+)"[,%)]' }
-    for _, pattern in ipairs(patterns) do
+    for _, pattern in ipairs { 'tr%.tf%("([%w_]+)"[,%)]', 'tr%.t%("([%w_]+)"[,%)]' } do
         for key in text:gmatch(pattern) do
-            web_requested = web_requested + 1
-            assert(web_ru[key],
-                ("%s asks for '%s' but web/src/TrTable.qml has no such key")
-                    :format(name, key))
-            web_usage[key] = true
+            shared_requested = shared_requested + 1
+            assert(ru[key],
+                ("%s asks for tr.t(\"%s\") but qml/Tr/Tr.qml has no such key"):format(name, key))
         end
     end
-    -- sketch kinds and other literals that ride expressions
-    for key in text:gmatch('"([%w_]+)"') do
-        if web_ru[key] then web_usage[key] = true end
-    end
 end
-assert(web_requested > 40, ("only %d web translation call sites found"):format(web_requested))
-for key in pairs(web_ru) do
-    -- source_* names ride qsTr("source_" + name), a lookup with no literal
-    -- call site to find — the same exemption the desktop table gets
-    if not web_usage[key] and not SAME_IN_BOTH[key] and not key:match("^source_") then
-        error(("web/src/TrTable.qml: '%s' is used by no web component"):format(key))
-    end
+assert(shared_requested > 20,
+    ("only %d shared-UI translation call sites found"):format(shared_requested))
+
+-- the parser the browser host uses (mods/ui_strings.lua) must read the same
+-- table the desktop does
+local ui_strings = require "mods.ui_strings"
+local pushed_tables = ui_strings.load(REPO .. "/qml/Tr/Tr.qml")
+local pushed_ru, pushed_en = 0, 0
+for key, value in pairs(pushed_tables.ru) do
+    pushed_ru = pushed_ru + 1
+    assert(ru[key] == value, ("mods/ui_strings.lua read '%s' differently"):format(key))
 end
+for _ in pairs(pushed_tables.en) do pushed_en = pushed_en + 1 end
+assert(pushed_ru == ru_count and pushed_en == en_count,
+    ("mods/ui_strings.lua read %d/%d strings, the table has %d/%d")
+        :format(pushed_ru, pushed_en, ru_count, en_count))
 
 -- the Lua side: every text the module carries has both languages (the list comes
 -- from the module itself, so a new key without a Russian entry cannot slip past)
@@ -228,6 +181,6 @@ for _, msg in ipairs(pushed) do
 end
 i18n.set("ru")
 
-print(("i18n: ok (%d QML keys in 2 languages, %d call sites checked, %d Lua texts, %d web keys, %d web call sites)")
-    :format(ru_count, requested, lua_texts, web_count, web_requested))
+print(("i18n: ok (%d QML keys in 2 languages, %d call sites checked, %d Lua texts, %d shared-UI call sites)")
+    :format(ru_count, requested, lua_texts, shared_requested))
 os.exit(0)

@@ -26,7 +26,10 @@ else()
         share/gaz-gui/qml/Tr/Tr.qml share/gaz-gui/qml/Num/qmldir
         share/gaz-gui/qml/Num/Num.qml
         share/gaz-gui/mods/config_defs.lua share/gaz-gui/mods/tuner.lua
-        share/gaz-gui/mods/tuner_help.lua share/gaz-gui/mods/i18n.lua)
+        share/gaz-gui/mods/tuner_help.lua share/gaz-gui/mods/i18n.lua
+        share/gaz-gui/mods/ui_strings.lua
+        share/gaz-gui/ui/Panel/TunerPanel.qml share/gaz-gui/ui/Widget/Slider.qml
+        share/gaz-gui/ui/Widget/ParamRow.qml share/gaz-gui/ui/Widget/Chart.qml)
 endif()
 
 foreach(component IN LISTS components)

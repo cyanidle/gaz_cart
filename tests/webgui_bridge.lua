@@ -155,17 +155,8 @@ end
 
 -- ---- the script under test ---------------------------------------------------
 
--- a throwaway web root: webgui.lua refuses to start without a built UI
-local webroot = os.tmpname()
-os.remove(webroot)
-local lfs = require "lfs"
-assert(lfs.mkdir(webroot), "cannot mkdir " .. webroot)
-local page = assert(io.open(webroot .. "/index.html", "w"))
-page:write("<html>webgui bridge test</html>")
-page:close()
-
--- webgui.lua parses the global `args` and resolves a relative web root against
--- SCRIPT_DIR, so point both at this run before loading it. `args` is already in
+-- webgui.lua parses the global `args` and resolves its page/table paths against
+-- SCRIPT_DIR, so point both at the repo before loading it. `args` is already in
 -- the split shape the engine hands to scripts.
 local saved_args, saved_dir = args, SCRIPT_DIR
 args = {
@@ -174,7 +165,6 @@ args = {
     gui = GUI_PORT,
     http = HTTP_PORT,
     wheel = "fl",
-    web = webroot,
 }
 SCRIPT_DIR = REPO
 dofile(REPO .. "/webgui.lua")
@@ -240,12 +230,22 @@ pipe(browser, function(msg)
 end)
 
 after(200, function()
-    -- the static UI is served over plain HTTP, exactly what a browser fetches
+    -- the shared tuner panel is served as a browser page: radapter's QmlPage
+    -- compiled ui/Panel/TunerPanel.qml (and the widgets it imports) and the
+    -- bootstrap mounts it — the desktop window hosts the very same file
     local http = Http { base_url = ("http://127.0.0.1:%d"):format(HTTP_PORT), response_format = "text" }
     local page_response = http:Get("/"):await()
     assert(page_response.status == 200, "index status: " .. tostring(page_response.status))
-    assert(page_response.body and page_response.body:find("webgui bridge test", 1, true),
-        "index body: " .. tostring(page_response.body))
+    assert(page_response.body and page_response.body:find('__qc.create("TunerPanel"', 1, true),
+        "the page mounts the shared panel: " .. tostring(page_response.body))
+    assert(page_response.body:find("__qc.bridge(view, page)", 1, true),
+        "the page binds the hub to the panel")
+    local script = http:Get("/app.js"):await()
+    assert(script.status == 200, "app.js status: " .. tostring(script.status))
+    for _, name in ipairs { "TunerPanel", "Slider", "NumField", "ParamRow", "Chart" } do
+        assert(script.body:find('__qc.def("' .. name .. '"', 1, true),
+            ("the page carries the '%s' component"):format(name))
+    end
     pass("served")
 
     -- a fresh page gets the whole model: params with hover help, the slider
