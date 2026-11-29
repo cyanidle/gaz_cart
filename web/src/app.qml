@@ -1,14 +1,16 @@
 /// Browser entry — the web counterpart of gui.lua's window stack: one page
-/// hosting the tuner panel and, once its Diagnostics button opens it, the
-/// diagnostics panel beside it. The page is a dumb view: it opens one json
-/// websocket to the cart-side webgui.lua hub, applies the model pushes the
-/// desktop QML windows would have got ({tuner=…}, {diagwin=…}) and sends back
-/// the very same message shapes those windows send. Everything model-side
-/// (parameters, hover help, status lines, both languages) arrives from Lua
-/// already localized; the chrome is translated through the TrTable singleton,
-/// which pushes both languages into the page context's l10n store, so
-/// switching context.language relabels every qsTr binding at once — the same
-/// fan-out the Tr singleton gives the desktop windows.
+/// with a tab per desktop window — the tuner (with the diagnostics panel its
+/// button opens beside it), the teleop view and the nav view. The page is a
+/// dumb view: it opens one json websocket to the cart-side webgui.lua hub,
+/// applies the model pushes the desktop QML windows would have got
+/// ({tuner=…}, {diagwin=…}, {teleop=…}, {nav=…}) and sends back the very same
+/// message shapes those windows send (each tab wrapped in its window's key).
+/// Everything model-side (parameters, hover help, status lines, both
+/// languages) arrives from Lua already localized; the chrome is translated
+/// through the TrTable singleton, which pushes both languages into the page
+/// context's l10n store, so switching context.language relabels every qsTr
+/// binding at once — the same fan-out the Tr singleton gives the desktop
+/// windows.
 ///
 /// The websocket URL comes from ?ws=… when present (a page served from
 /// elsewhere can point back at the cart), otherwise it is derived from the
@@ -18,6 +20,12 @@
 Item {
 	id: root;
 	anchors.fill: context;
+
+	/// Which desktop window the page shows — the three gui.lua windows as
+	/// tabs. The teleop stream and the keyboard grab live only while their
+	/// tab is up (a hidden TeleopPanel parks its keys), exactly like a
+	/// closed desktop window stops streaming.
+	property string view: "tune";
 
 	property var params: [];
 	property string status: "";
@@ -59,6 +67,10 @@ Item {
 			this.applyTuner(msg.tuner)
 		if (msg.diagwin !== undefined)
 			this.applyDiag(msg.diagwin)
+		if (msg.teleop !== undefined)
+			teleopPanel.apply(msg.teleop)
+		if (msg.nav !== undefined)
+			navPanel.apply(msg.nav)
 	}
 
 	/// What a panel sends is what the desktop window sends — straight to the
@@ -69,6 +81,17 @@ Item {
 		if (msg.open === "diag")
 			this.diagOpen = true
 		ws.send(JSON.stringify(msg))
+	}
+
+	/// The teleop and nav windows have no dispatcher of their own on the cart
+	/// side — the bridge carries their messages through the control
+	/// websocket — so each tab wraps what it sends in its window's key.
+	function sendTeleop(msg) {
+		ws.send(JSON.stringify({ teleop: msg }))
+	}
+
+	function sendNav(msg) {
+		ws.send(JSON.stringify({ nav: msg }))
 	}
 
 	function wsUrl() {
@@ -150,21 +173,44 @@ Item {
 		Text {
 			id: title;
 			y: 4;
-			text: qsTr("window_tune");
+			text: root.view === "teleop" ? qsTr("window_teleop") : (root.view === "nav" ? qsTr("window_nav") : qsTr("window_tune"));
 			color: "#333333";
 			font.pixelSize: 16;
 			font.bold: true;
 		}
 
+		Button {
+			text: qsTr("tab_tune");
+			color: root.view === "tune" ? "#2c7fb8" : "#f0f0f0";
+			textColor: root.view === "tune" ? "#ffffff" : "#333333";
+			onClicked: { root.view = "tune" }
+		}
+
+		Button {
+			text: qsTr("tab_teleop");
+			color: root.view === "teleop" ? "#2c7fb8" : "#f0f0f0";
+			textColor: root.view === "teleop" ? "#ffffff" : "#333333";
+			onClicked: { root.view = "teleop" }
+		}
+
+		Button {
+			text: qsTr("tab_nav");
+			color: root.view === "nav" ? "#2c7fb8" : "#f0f0f0";
+			textColor: root.view === "nav" ? "#ffffff" : "#333333";
+			onClicked: { root.view = "nav" }
+		}
+
 		Text {
 			id: sourceLabel;
 			y: 7;
+			visible: root.view === "tune";
 			text: qsTr("tune_source_can", root.wheel);
 			color: "#555555";
 			font.pixelSize: 12;
 		}
 
 		Repeater {
+			visible: root.view === "tune";
 			model: ListModel { id: wheelModel; }
 			delegate: Button {
 				text: model.name;
@@ -199,7 +245,7 @@ Item {
 		}
 	}
 
-	Row {
+	Item {
 		id: body;
 		anchors.top: header.bottom;
 		anchors.left: root.left;
@@ -207,33 +253,55 @@ Item {
 		anchors.bottom: root.bottom;
 		anchors.topMargin: 8;
 
-		TunerPanel {
-			id: tuner;
-			width: body.width - (root.diagOpen ? 408 : 0);
-			height: body.height;
-			tr: trTable;
-			send: root.send;
-			params: root.params;
-			status: root.status;
-			wheel: root.wheel;
-			targetMax: root.targetMax;
-			maxVoltage: root.maxVoltage;
-			minVoltage: root.minVoltage;
-			canReadBack: root.canReadBack;
-			history: root.history;
+		Row {
+			id: tunerRow;
+			anchors.fill: parent;
+			visible: root.view === "tune";
+
+			TunerPanel {
+				id: tuner;
+				width: tunerRow.width - (root.diagOpen ? 408 : 0);
+				height: tunerRow.height;
+				tr: trTable;
+				send: root.send;
+				params: root.params;
+				status: root.status;
+				wheel: root.wheel;
+				targetMax: root.targetMax;
+				maxVoltage: root.maxVoltage;
+				minVoltage: root.minVoltage;
+				canReadBack: root.canReadBack;
+				history: root.history;
+			}
+
+			DiagPanel {
+				id: diag;
+				visible: root.diagOpen;
+				width: 400;
+				height: tunerRow.height;
+				send: root.send;
+				counters: root.diagCounters;
+				logActive: root.diagLogActive;
+				logPath: root.diagLogPath;
+				text: root.diagText;
+				status: root.diagStatus;
+			}
 		}
 
-		DiagPanel {
-			id: diag;
-			visible: root.diagOpen;
-			width: 400;
-			height: body.height;
-			send: root.send;
-			counters: root.diagCounters;
-			logActive: root.diagLogActive;
-			logPath: root.diagLogPath;
-			text: root.diagText;
-			status: root.diagStatus;
+		TeleopPanel {
+			id: teleopPanel;
+			anchors.fill: parent;
+			visible: root.view === "teleop";
+			tr: trTable;
+			send: root.sendTeleop;
+		}
+
+		NavPanel {
+			id: navPanel;
+			anchors.fill: parent;
+			visible: root.view === "nav";
+			tr: trTable;
+			send: root.sendNav;
 		}
 	}
 

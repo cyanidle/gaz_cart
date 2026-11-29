@@ -1,8 +1,9 @@
 -- Browser-bridge proof of webgui.lua: the real script (loaded with dofile so
--- its argument parsing and worker wiring run for real) hosts the tuner for
--- browsers, against a fake cart service channel served in this process — no
--- hardware, no display, no actual browser. The "browser" is a json
--- WebsocketClient speaking the same messages the web UI sends.
+-- its argument parsing and worker wiring run for real) hosts the tuner AND the
+-- teleop/nav control bridge for browsers, against a fake cart service channel
+-- and a fake cart control channel both served in this process — no hardware,
+-- no display, no actual browser. The "browser" is a json WebsocketClient
+-- speaking the same messages the web UI sends.
 --
 --     build/bin/radapter tests/webgui_bridge.lua
 --
@@ -14,6 +15,16 @@
 -- re-labeling the parameter rows, the command verdict as a status line, the
 -- state snapshot as a chart sample. A second client that connects late must
 -- get the same state, because any page can be reloaded at any time.
+--
+-- The control side covers the teleop and nav views: the twist a page sends
+-- rides the cart's control websocket, the drive arbiter's mirror and the nav
+-- telemetry (costmap, pose, scan, path) flow back as json with the binary
+-- payloads re-encoded as base64 — checked byte-exact against base64 strings
+-- computed by an independent implementation (Python's base64 module), not by
+-- the encoder under test. Map upload hands the page's base64 to the cart as
+-- the same binary; map dump answers with the dumped image, also byte-exact. A
+-- language throw wrapped in a teleop message switches the model and never
+-- reaches the cart.
 
 package.path = SCRIPT_DIR .. "/../?.lua;" .. package.path
 
@@ -22,6 +33,7 @@ local config_defs = require "mods.config_defs"
 
 local REPO        = SCRIPT_DIR .. "/.."
 local SERVICE_PORT, GUI_PORT, HTTP_PORT = 16181, 16182, 16183
+local CONTROL_PORT = 16180
 
 -- ---- fake cart service channel (what cart.lua's nodes/service.lua does) ----
 
@@ -63,6 +75,84 @@ local function find_action(action, field, value)
     return nil
 end
 
+-- ---- fake cart control channel (what cart.lua's nodes/teleop.lua + nav.lua see)
+
+-- The occupancy-grid buffer CostmapServer emits: "PMAG" magic, width, height,
+-- resolution, origin x/y (int32, int32, int32, float32 x4, little-endian),
+-- then one cost byte per cell.
+local function fake_costmap()
+    local w, h = 4, 3
+    local cells = "\1\2\3\4\5\6\7\8\9\10\11\12"
+    return table.concat {
+        "PMAG",
+        string.pack("<i4", w),
+        string.pack("<i4", h),
+        string.pack("<f", 0.5),
+        string.pack("<f", -1.0),
+        string.pack("<f", 2.0),
+        cells,
+    }
+end
+
+local control_received = {}
+local control = WebsocketServer { name = "fake_control", port = CONTROL_PORT, protocol = "msgpack" }
+pipe(control, function(msg)
+    control_received[#control_received + 1] = msg
+    log.info("cart control <- {}", msg)
+    local teleop = msg.teleop
+    if teleop and teleop.action == "twist" then
+        -- the drive arbiter's mirror: what the wheels are actually told
+        control { teleop = { v = teleop.v, omega = teleop.omega, source = "teleop", stopped = false } }
+        control { teleop = { operator = "keyboard" } }
+        return
+    end
+    local nav = msg.nav
+    if nav then
+        if nav.dump_map then
+            -- a PNG-shaped blob standing in for CostmapServer:DumpMap()
+            control { nav = { map_image = bytes("\137PNG\r\n\26\10 fake map image") } }
+            return
+        end
+        if nav.target or nav.obstacle or nav.reposition or nav.cancel
+            or nav.discovery_enabled ~= nil or nav.load_map ~= nil then
+            -- planners would acknowledge; the bridge only needs the round-trip
+            control { nav = { status = { reached = true, rotated = true } } }
+            return
+        end
+    end
+end)
+
+-- a periodic costmap + robot pose, what the nav stack streams while idle
+each(200, function()
+    control { nav = { costmap = bytes(fake_costmap()) } }
+    control { nav = { position = { x = 1.5, y = 2.5, theta = 0.25 } } }
+    control { nav = { scan = { points = { { x = 0.5, y = 0.5 }, { x = 0.7, y = 1.1 } } } } }
+    control { nav = { path = { { x = 1.5, y = 2.5, theta = 0.25 }, { x = 2.0, y = 3.0, theta = 0.5 } } } }
+    control { nav = { local_target = { x = 2.0, y = 3.0 } } }
+    control { nav = { cmd_vel = { x = 0.1, y = 0.0, theta = 0.05 } } }
+    control { nav = { discovery_enabled = true } }
+end)
+
+local function find_control_nav(field, value)
+    for _, msg in ipairs(control_received) do
+        local nav = msg.nav
+        if nav and (field == nil or nav[field] ~= nil) then
+            if value == nil or nav[field] == value then return nav end
+        end
+    end
+    return nil
+end
+
+local function find_control_teleop(field, value)
+    for _, msg in ipairs(control_received) do
+        local teleop = msg.teleop
+        if teleop and (field == nil or teleop[field] ~= nil) then
+            if value == nil or teleop[field] == value then return teleop end
+        end
+    end
+    return nil
+end
+
 -- ---- the script under test ---------------------------------------------------
 
 -- a throwaway web root: webgui.lua refuses to start without a built UI
@@ -79,6 +169,7 @@ page:close()
 local saved_args, saved_dir = args, SCRIPT_DIR
 args = {
     ("service=ws://127.0.0.1:%d"):format(SERVICE_PORT),
+    ("control=ws://127.0.0.1:%d"):format(CONTROL_PORT),
     ("gui=%d"):format(GUI_PORT),
     ("http=%d"):format(HTTP_PORT),
     "wheel=fl",
@@ -121,6 +212,8 @@ local checks = {
     served = true, initial = true, params_ru = true, set = true,
     readback = true, wheel_target = true, calibrate = true,
     diag_window = true, lang = true, second_browser = true,
+    teleop = true, costmap = true, nav_roundtrip = true,
+    map_load = true, map_dump = true, tele_lang = true,
 }
 
 local function pass(name)
@@ -133,7 +226,7 @@ local function pass(name)
     end
 end
 
-after(15000, function()
+after(20000, function()
     local missing = {}
     for k in pairs(checks) do missing[#missing + 1] = k end
     log.error("webgui_bridge: FAILED, missing: {}", missing)
@@ -281,4 +374,103 @@ after(200, function()
     assert(late_kp.label == "Velocity Kp", "a late page must see the switched language")
     assert(late.log_active ~= nil, "a late page must see the diagnostics window state")
     pass("second_browser")
+
+    -- the teleop view's messages ride the cart's control websocket, and the
+    -- drive arbiter's mirror plus the operator line flow back to the page
+    browser { teleop = { action = "twist", v = 0.5, omega = 0.1 } }
+    local twist = wait_for("the twist on the control channel", function()
+        return find_control_teleop("v", 0.5)
+    end)
+    assert(twist.action == "twist" and math.abs(twist.omega - 0.1) < 1e-6, "twist shape")
+    local mirror = wait_for("the drive mirror", function()
+        return find_push("teleop", "v")
+    end)
+    assert(mirror.source == "teleop" and mirror.stopped == false
+        and math.abs(mirror.v - 0.5) < 1e-6, "mirror shape")
+    wait_for("the operator line", function()
+        local found = find_push("teleop", "operator")
+        return found.operator == "keyboard" and found or nil
+    end)
+    pass("teleop")
+
+    -- the periodic costmap arrives as base64, byte-exact with the buffer the
+    -- nav stack emitted (the expected string is what Python's base64 module
+    -- makes of fake_costmap(), so the Lua encoder is cross-checked, not fed
+    -- its own output)
+    local costmap = wait_for("the costmap push", function()
+        return find_push("nav", "costmap_b64")
+    end)
+    assert(costmap.costmap_b64 == "UE1BRwQAAAADAAAAAAAAPwAAgL8AAABAAQIDBAUGBwgJCgsM",
+        "costmap base64: " .. tostring(costmap.costmap_b64))
+    pass("costmap")
+
+    -- the nav view's commands are transparent on the control channel, and the
+    -- planner ack flows back to the page as a nav push
+    browser { nav = { target = { x = 1.0, y = 2.0, theta = 0.25 } } }
+    browser { nav = { obstacle = { x = 3.0, y = 4.0 } } }
+    browser { nav = { discovery_enabled = false } }
+    local target = wait_for("the planner target", function()
+        return find_control_nav("target")
+    end)
+    assert(math.abs(target.target.x - 1.0) < 1e-6
+        and math.abs(target.target.theta - 0.25) < 1e-6, "target shape")
+    local obstacle = wait_for("the obstacle drop", function()
+        return find_control_nav("obstacle")
+    end)
+    assert(math.abs(obstacle.obstacle.x - 3.0) < 1e-6, "obstacle shape")
+    wait_for("the discovery toggle", function()
+        return find_control_nav("discovery_enabled", false)
+    end)
+    local ack = wait_for("the planner ack", function()
+        return find_push("nav", "status")
+    end)
+    assert(ack.status.reached == true and ack.status.rotated == true, "ack shape")
+    pass("nav_roundtrip")
+
+    -- map upload: the page reads the file itself and hands its bytes over as
+    -- base64; they must reach the cart as the very same binary
+    browser { nav = { load_map_b64 = "AP/+AQ==", map_file = "bench.pm" } }
+    local uploaded = wait_for("the map upload", function()
+        return find_control_nav("load_map")
+    end)
+    assert(uploaded.load_map:str() == "\0\255\254\1", "map bytes survive the round trip")
+    wait_for("the uploading status", function()
+        local line = find_push("nav", "map_io_status")
+        return line.map_io_status:find("bench.pm", 1, true) and line or nil
+    end)
+    pass("map_load")
+
+    -- map dump: the page asks for the file by name, the dumped image comes
+    -- back as base64 (byte-exact — again Python's answer, not ours) and the
+    -- saved status line names the file
+    browser { nav = { dump_map_file = "dump.pm" } }
+    wait_for("the dump request", function()
+        return find_control_nav("dump_map", true)
+    end)
+    local image = wait_for("the dumped image", function()
+        return find_push("nav", "map_image_b64")
+    end)
+    assert(image.map_image_b64 == "iVBORw0KGgogZmFrZSBtYXAgaW1hZ2U=",
+        "image base64: " .. tostring(image.map_image_b64))
+    wait_for("the saved status", function()
+        local line = find_push("nav", "map_io_status")
+        return line.map_io_status:find("dump.pm", 1, true) and line or nil
+    end)
+    pass("map_dump")
+
+    -- a language throw wrapped in a teleop message switches the model the way
+    -- the desktop LangSwitch does, and never rides to the cart: no teleop
+    -- message on the control channel may carry it
+    browser { teleop = { lang = "ru" } }
+    wait_for("the Russian rows again", function()
+        local found = find_push("tuner", "params")
+        local row = found and find_param(found.params, config_defs.pid_kp.id)
+        if row and row.label == "Kp скорости" then return row end
+        return nil
+    end)
+    for _, msg in ipairs(control_received) do
+        assert(msg.teleop == nil or msg.teleop.lang == nil,
+            "the language choice must not reach the cart")
+    end
+    pass("tele_lang")
 end)

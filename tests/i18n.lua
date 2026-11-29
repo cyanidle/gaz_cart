@@ -164,12 +164,15 @@ local web_files = {
     "web/src/app.qml", "web/src/TunerPanel.qml", "web/src/ParamRow.qml",
     "web/src/ParamHelp.qml", "web/src/DiagPanel.qml", "web/src/Slider.qml",
     "web/src/NumField.qml", "web/src/Chart.qml",
+    "web/src/TeleopPanel.qml", "web/src/NavPanel.qml",
 }
 local web_usage = {}
 local web_requested = 0
 for _, name in ipairs(web_files) do
     local text = read(REPO .. "/" .. name)
-    local patterns = { 'qsTr%("([%w_]+)"', 'tr%.tf%("([%w_]+)"', 'tr%.t%("([%w_]+)"' }
+    -- the key must end its argument: 'qsTr("source_" + name)' builds the key
+    -- at runtime, so its literal prefix is not a request for that key
+    local patterns = { 'qsTr%("([%w_]+)"[,%)]', 'tr%.tf%("([%w_]+)"[,%)]', 'tr%.t%("([%w_]+)"[,%)]' }
     for _, pattern in ipairs(patterns) do
         for key in text:gmatch(pattern) do
             web_requested = web_requested + 1
@@ -186,7 +189,9 @@ for _, name in ipairs(web_files) do
 end
 assert(web_requested > 40, ("only %d web translation call sites found"):format(web_requested))
 for key in pairs(web_ru) do
-    if not web_usage[key] and not SAME_IN_BOTH[key] then
+    -- source_* names ride qsTr("source_" + name), a lookup with no literal
+    -- call site to find — the same exemption the desktop table gets
+    if not web_usage[key] and not SAME_IN_BOTH[key] and not key:match("^source_") then
         error(("web/src/TrTable.qml: '%s' is used by no web component"):format(key))
     end
 end

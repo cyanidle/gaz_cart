@@ -2,6 +2,7 @@ build*/
 .cache/
 .vscode/
 out/
+GOAL.md
 
 web/qmlcore/
 web/controls/
