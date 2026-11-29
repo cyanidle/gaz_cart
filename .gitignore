@@ -2,3 +2,7 @@ build*/
 .cache/
 .vscode/
 out/
+
+web/qmlcore/
+web/controls/
+web/build.web/

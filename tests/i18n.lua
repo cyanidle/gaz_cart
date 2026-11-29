@@ -110,6 +110,87 @@ for key in pairs(ru) do
     end
 end
 
+-- the web UI: the browser tuner's chrome strings live in web/src/TrTable.qml
+-- as plain JS objects (one per language) pushed into the page's l10n store,
+-- and reach the page either through qsTr(key) bindings or the table's own
+-- t()/tf() calls from handlers and canvas redraws
+local web_text = read(REPO .. "/web/src/TrTable.qml")
+local function web_table_of(text, lang)
+    local entries = {}
+    local collecting = false
+    for line in text:gmatch("[^\n]+") do
+        if not collecting and line:match("^%s*this%." .. lang .. " = {%s*$") then
+            collecting = true
+        elseif collecting then
+            local key, value = line:match('^%s*([%w_]+):%s*"(.-)",%s*$')
+            if key then
+                entries[key] = value
+            elseif line:match("^%s*}%s*$") then
+                break
+            end
+        end
+    end
+    return entries
+end
+local web_ru = web_table_of(web_text, "ru")
+local web_en = web_table_of(web_text, "en")
+local web_count = 0
+for _ in pairs(web_ru) do web_count = web_count + 1 end
+assert(web_count > 40,
+    ("web/src/TrTable.qml parsed only %d Russian entries"):format(web_count))
+local web_en_count = 0
+for _ in pairs(web_en) do web_en_count = web_en_count + 1 end
+assert(web_count == web_en_count,
+    ("web/src/TrTable.qml has %d Russian and %d English entries")
+        :format(web_count, web_en_count))
+for key, value in pairs(web_ru) do
+    assert(value ~= "", ("web/src/TrTable.qml: '%s' has an empty Russian text"):format(key))
+    local english = web_en[key]
+    assert(english, ("web/src/TrTable.qml: '%s' exists in Russian but not in English"):format(key))
+    assert(english ~= "", ("web/src/TrTable.qml: '%s' has an empty English text"):format(key))
+    if value == english and not SAME_IN_BOTH[key] then
+        error(("web/src/TrTable.qml: '%s' is identical in both languages (%s)")
+            :format(key, value))
+    end
+    if not SAME_IN_BOTH[key] then
+        assert(value:find("[%a\128-\255]"), ("web '%s' has no text"):format(key))
+    end
+end
+for key in pairs(web_en) do
+    assert(web_ru[key], ("web/src/TrTable.qml: '%s' exists in English but not in Russian"):format(key))
+end
+
+local web_files = {
+    "web/src/app.qml", "web/src/TunerPanel.qml", "web/src/ParamRow.qml",
+    "web/src/ParamHelp.qml", "web/src/DiagPanel.qml", "web/src/Slider.qml",
+    "web/src/NumField.qml", "web/src/Chart.qml",
+}
+local web_usage = {}
+local web_requested = 0
+for _, name in ipairs(web_files) do
+    local text = read(REPO .. "/" .. name)
+    local patterns = { 'qsTr%("([%w_]+)"', 'tr%.tf%("([%w_]+)"', 'tr%.t%("([%w_]+)"' }
+    for _, pattern in ipairs(patterns) do
+        for key in text:gmatch(pattern) do
+            web_requested = web_requested + 1
+            assert(web_ru[key],
+                ("%s asks for '%s' but web/src/TrTable.qml has no such key")
+                    :format(name, key))
+            web_usage[key] = true
+        end
+    end
+    -- sketch kinds and other literals that ride expressions
+    for key in text:gmatch('"([%w_]+)"') do
+        if web_ru[key] then web_usage[key] = true end
+    end
+end
+assert(web_requested > 40, ("only %d web translation call sites found"):format(web_requested))
+for key in pairs(web_ru) do
+    if not web_usage[key] and not SAME_IN_BOTH[key] then
+        error(("web/src/TrTable.qml: '%s' is used by no web component"):format(key))
+    end
+end
+
 -- the Lua side: every text the module carries has both languages (the list comes
 -- from the module itself, so a new key without a Russian entry cannot slip past)
 local lua_texts = 0
@@ -142,6 +223,6 @@ for _, msg in ipairs(pushed) do
 end
 i18n.set("ru")
 
-print(("i18n: ok (%d QML keys in 2 languages, %d call sites checked, %d Lua texts)")
-    :format(ru_count, requested, lua_texts))
+print(("i18n: ok (%d QML keys in 2 languages, %d call sites checked, %d Lua texts, %d web keys, %d web call sites)")
+    :format(ru_count, requested, lua_texts, web_count, web_requested))
 os.exit(0)
