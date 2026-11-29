@@ -239,6 +239,22 @@ assert(switched.v == 0, "the wheel being left was not zeroed: " .. json_encode(s
 assert(tostring(qt:prop("tuneWheelBox", "currentText")) == "fr", "the wheel selector did not move to fr")
 assert(tostring(qt:prop("sourceLabel", "text")):find("fr"), "the source line still names the old wheel")
 
+-- the switch also re-reads the new wheel: the sliders must not keep showing
+-- the values the wheel it left behind
+local reread = 0
+for i = mark + 1, #received do
+    local msg = received[i]
+    if type(msg) == "table" and msg.action == "config"
+        and msg.value == config_defs.READ_REQUEST_VALUE and msg.wheel == "fr" then
+        reread = reread + 1
+    end
+end
+assert(reread >= 10,
+    "switching the wheel did not re-read the new wheel's config: " .. reread)
+local switched_kp = tonumber(tostring(qt:prop("param_pid_kp", "value")))
+assert(switched_kp and math.abs(switched_kp - 3.0) < 1e-6,
+    "the re-read wheel's values did not reach the rows: " .. tostring(switched_kp))
+
 -- ---- a typed number takes either decimal separator ---------------------------
 -- The platform locale decides what a DoubleValidator calls a number, and an
 -- Invalid text never emits editingFinished: a period decimal was dropped in

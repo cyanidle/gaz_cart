@@ -345,6 +345,8 @@ function Tuner:_select_wheel(name)
     self.view { wheel = name }
     self:_status(i18n.fmt("status_wheel", name))
     self.client { action = "state" }
+    -- the sliders still show the wheel it left behind: read the new one back
+    self:_read_back()
 end
 
 ---Switch the language of everything the model carries (parameter names, units,
@@ -374,6 +376,15 @@ function Tuner:_set_value(id, value)
     local param = self.by_id[id]
     if not param then return end
     param.value = value
+end
+
+---Apply a value the module itself reported (a read-back). The QML layer drops
+---a property push whose content equals the previous one, so a read-back that
+---returns what the last push already carried would never refresh rows the
+---operator has edited since; the rev field keeps the pushed content changing.
+function Tuner:_set_module_value(param, value)
+    param.value = value
+    param.rev = (param.rev or 0) + 1
 end
 
 ---Commands the view sends; the transport decides how each one travels.
@@ -556,7 +567,7 @@ function Tuner:_apply_read_back()
     for _, param in ipairs(self.params) do
         local value = self.values and self.values[param.id]
         if value ~= nil then
-            self:_set_value(param.id, value)
+            self:_set_module_value(param, value)
             changed = true
         end
     end
@@ -577,7 +588,7 @@ function Tuner:_on_service_config(reply)
     if not param or value == nil then return end
     self.values = self.values or {}
     self.values[param.id] = value
-    param.value = value
+    self:_set_module_value(param, value)
     if self.readback_push then return end
     self.readback_push = true
     after(200, function()
