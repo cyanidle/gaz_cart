@@ -16,9 +16,10 @@
 --  target vs actual, the q and d voltages, the q and phase currents and the
 --  bus), a target-speed slider in wheel rad/s (±target-max) and an
 --  open-loop-voltage slider, with a Reset that zeroes both
---  without touching the parameters, and the enable / zero / calibrate commands.
---  The module's EEPROM keeps every accepted value, so the sliders start from
---  what the module runs now (read back over this very link).
+--  without touching the parameters, and the module commands: calibration (A)
+--  and the driver reset (Z). The module's EEPROM keeps every accepted value,
+--  so the sliders start from what the module runs now (read back over this
+--  very link).
 --
 --  A **Диагностика / Diagnostics button** in the tuner opens a second window
 --  (qml/DiagWindow.qml → qml/Diag.qml) with the module's own output — the `K`

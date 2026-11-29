@@ -51,11 +51,13 @@ tree dirty — every coherent step lands in a commit before you move on:
   and the stop organ itself, shared by `nodes/joystick.lua` and `debug/motor.lua`.
 - `mods/tuner.lua` — **the** tuner, transport-agnostic: `Tuner.new{transport="can"}`
   drives one wheel through `cart.lua`'s service channel, `transport="serial"` uses
-  a module's USART2 bench channel directly (per-phase diagnostics, enable). Both
+  a module's USART2 bench channel directly (per-phase diagnostics). Both
   transports read the live values back — serial through `G<id>`, CAN through a
   config write carrying the READ magic, which the module answers on the
   config-reply topic (4150) instead of applying — so the sliders start from what
-  the module runs. `mods/tuner_help.lua` — per-parameter hover text plus the sketch kind
+  the module runs, and switching the wheel re-reads the one it joins. Both also
+  carry the module commands (calibrate, driver reset — serial letters `A`/`Z`,
+  over CAN the command topic 4200), with the module's verdict as a status line. `mods/tuner_help.lua` — per-parameter hover text plus the sketch kind
   (`qml/ParamHelp.qml` draws it; hovering a parameter's **name** opens it, not the
   slider or the value field), checked against `config_defs` by
   `tests/tuner_help.lua`. `qml/Tuner.qml` + `qml/TunerWindow.qml` — the one shared
@@ -286,12 +288,20 @@ Each module derives its ports from its (DIP-switch) node id:
 | 4050      | direct cmd| → module  | `uavcan.primitive.scalar.Real32`    | open-loop voltage, V — bench/tuner debug only, never the cart's drive path |
 | 4100      | config    | → module  | `uavcan.primitive.array.Integer32`  | `{id, numerator, denominator}`; numerator `-999999` marks a read request |
 | 4150      | config reply | module → | `uavcan.primitive.array.Integer32` | `{id, numerator, denominator}` of the live value |
+| 4200      | command   | → module  | `uavcan.primitive.scalar.Integer32` | module command code: 1 = calibrate, 2 = reset (`MODULE_CMD_*` in `mods/config_defs.lua`) |
+| 4250      | command reply | module → | `uavcan.primitive.scalar.Integer32` | the echoed command code, negated when the module refused |
 
 The angle topic is the odometry input: the module reports its accumulated wheel
 angle in rad, `cart.lua` scales it with its own wheel radius into the metres
 `nodes/odo.lua` differences per wheel and feeds to `mods/odometry.lua`. It is a
 running total from module boot (not a wrapped count), so a module restart resets
 it to zero and the node discards the resulting step.
+
+The command topic carries what is more than a set-point: calibration (`A` on
+the serial bench channel) and the driver reset (`Z` there) — the same codes the
+service channel's `command` action forwards, which `mods/tuner.lua` sends from
+its calibrate/driver-reset buttons on either transport and surfaces the echoed
+verdict as a status line.
 
 The config topic doubles as the read-back channel: a write whose numerator is
 `config_defs.READ_REQUEST_NUM` (`-999999`) is not applied — the module answers
@@ -317,7 +327,7 @@ Cyphal remains the cart's control path; commands received here drive the same
 - One ASCII request per line, `\n`-terminated (`\r` ignored, blank lines
   skipped); every reply ends with `\r\n`:
   `T<float>` target wheel speed, rad/s (clamped to what the rail can regulate),
-  `Q<float>` open-loop voltage (V, bench debug only), `E<0|1>` driver enable,
+  `Q<float>` open-loop voltage (V, bench debug only),
   `X` zero both set-points, `M<rate>` telemetry rate in Hz (0 = off, max 100),
   `S` one status line, `I` the firmware Git commit, backend and basic config,
   `V<0|1>` the loop-diagnostics `D` line with every status line,
@@ -326,15 +336,21 @@ Cyphal remains the cart's control path; commands received here drive the same
   `C<id>:<value>` set a runtime config value (the magic value `-999999` reads
   it back instead of writing), `G<id>` read a runtime config value back,
   `K` the stop/limit counters, `W`/`W<0|1>` dump / arm the loop trace,
-  `A` calibrate motor R/L and re-tune the current loop, `?` command list.
+  `Z` zero both set-points and pulse the bridge (the reset: clears a latched
+  gate-driver fault; answers `Z=1`/`Z=0`),
+  `A` calibrate motor R/L and re-tune the current loop (answers `A=1`/`A=0`),
+  `?` command list.
   Anything else answers `ERR <line>`.
-- Status and telemetry share one format: `S t=<rad/s> v=<rad/s> e=<0|1> f=<FAULT>`,
+- **The bridge starts enabled at boot — there is no enable command.** The reset
+  owns it: `Z` (serial) and the CAN module command 2 both zero the set-points
+  and pulse the bridge, which re-arms one latched on a gate-driver fault.
+- Status and telemetry share one format: `S t=<rad/s> v=<rad/s> f=<FAULT>`,
   where `t` is the set-point the façade is applying right now (the ramp's
   output, after the rail-ceiling clamp), whatever source issued the command,
   and `v` is the measured wheel rate. Backends with a current measurement
   (SimpleFOC's d/q loop) append ` i=<A>`, the measured q-axis current. With
   `V1` the telemetry tick sends ` D t=... v=... sp=... iq=... id=... im=...
-  uq=... ud=... b=... n=... f=... e=...` instead (`App/serial_line.h` lists
+  uq=... ud=... b=... n=... f=...` instead (`App/serial_line.h` lists
   the fields): the same `t`, plus the regulator internals (`sp` is the
   q-current set-point in A).
 - **Speed is wheel rad/s end to end**: every command source (serial `T`,
@@ -406,7 +422,7 @@ Cyphal remains the cart's control path; commands received here drive the same
 - Interactive terminal:
   `radapter radapter/examples/serial/serial_repl.lua /dev/ttyACM0` forwards
   every stdin line to the port and prints the replies to stdout (empty line =
-  `S`, `:q` quits). Shutdown zeroes the set-points and disables the driver.
+  `S`, `:q` quits). Shutdown zeroes the set-points.
 - Bench scripts live in `debug/`: `bench.py` is the line client
   (`python3 debug/bench.py script debug/bench_speed_sweep.txt`, port from
   `$BENCH_PORT`), `bench_speed_sweep.txt` holds steady wheel rates (rad/s) to

@@ -4,8 +4,9 @@
 --
 --      radapter cart.lua
 --
---  It also opens a websocket (WS_PORT) that gui.lua — running on another host —
---  connects to in order to tune each module's runtime config live.
+--  It also opens the control websocket (WS_PORT, teleop) and the service
+--  websocket (SERVICE_PORT) that gui.lua's tuner — running on another host —
+--  uses to tune each module's runtime config live.
 --
 --  Four sources may drive the cart: the nav planner, the GUI keyboard teleop,
 --  the Universal RC Joystick (JOYSTICK) and the optional ROS bridge. mods/
@@ -27,7 +28,7 @@ local CAN_DEVICE    = args[1] or "can0"   -- socketcan interface the modules sit
 local ROS_PLUGIN_DIR = args[2]  -- optional: dir with radapter_ros; enables ROS cmd_vel
 local SIM           = os.getenv("GAZ_SIM") == "1" -- sim robot + sim lidar instead of real hardware
 local NODE_ID       = 100       -- this Pi's Cyphal node id
-local WS_PORT       = 6080     -- config-GUI websocket (gui.lua connects here)
+local WS_PORT       = 6080     -- control websocket: teleop and the cart state (gui.lua)
 local SERVICE_PORT  = 6081     -- diagnostic/control websocket (nodes/service.lua)
 local SEND_DEFAULTS = false    -- push config_defs defaults to every module at boot
 local TELEOP_MODE   = "auto"   -- "auto": joystick when it reports, else the GUI keyboard
@@ -79,6 +80,8 @@ local PORT = {
     direct_cmd    = 4050,  -- Pi -> module, open-loop voltage (V), bench debug only
     config        = 4100,  -- Pi -> module, { id, num, den }
     config_reply  = 4150,  -- module -> Pi, { id, num, den } answering a read request
+    command       = 4200,  -- Pi -> module, module command code (see config_defs MODULE_CMD_*)
+    command_reply = 4250,  -- module -> Pi, the echoed command code, negated on refusal
 }
 
 -- The values a wheel boots with are mods/config_defs.lua's defaults: the same
@@ -98,9 +101,11 @@ for w, nid in pairs(WHEELS) do
     subscribe["trv_" .. w] = { type = "uavcan.si.unit.angle.Scalar.1.0",        port = PORT.angle        + nid }
     subscribe["spd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.velocity     + nid }
     subscribe["cfgr_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0",  port = PORT.config_reply + nid }
+    subscribe["mcmdr_" .. w] = { type = "uavcan.primitive.scalar.Integer32.1.0", port = PORT.command_reply + nid }
     publish  ["cmd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.speed_cmd    + nid }
     publish  ["dir_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.direct_cmd   + nid }
     publish  ["cfg_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0",   port = PORT.config       + nid }
+    publish  ["mcmd_" .. w] = { type = "uavcan.primitive.scalar.Integer32.1.0", port = PORT.command      + nid }
 end
 
 ---@type Worker<CartCyphalInput, CartCyphalOutput>
@@ -265,6 +270,25 @@ local function set_config(wheel, id, value)
         cyphal { ["cfg_" .. wheel] = { value = { id, num, den } } }
     end
     log.info("config '{}' = {} -> {}", def.key, value, wheel or "all")
+end
+
+--- Send a module command (a code from config_defs MODULE_CMD_*: calibration,
+--- driver reset) to one wheel or all four. The module echoes the code on its
+--- command-reply topic, negated when it refused; the forward below hands that
+--- verdict to the service channel.
+---@param wheel string? wheel name ("fl".."rr") or "all"
+---@param code integer MODULE_CMD_* code
+local function module_command(wheel, code)
+    local msg = {}
+    if not wheel or wheel == "all" then
+        for w in pairs(WHEELS) do
+            msg["mcmd_" .. w] = { value = code }
+        end
+    else
+        msg["mcmd_" .. wheel] = { value = code }
+    end
+    log.info("module command {} -> {}", code, wheel or "all")
+    cyphal(msg)
 end
 
 -- ---- Config-GUI websocket --------------------------------------------------
@@ -569,6 +593,7 @@ require "nodes.service" {
     single_wheel = single_wheel,
     set_speed = set_speed,
     set_config = set_config,
+    module_command = module_command,
     direct_voltage = direct_voltage,
     stop = function(stopped) mux:set_stopped(stopped) end,
 }
@@ -589,6 +614,19 @@ for w in pairs(WHEELS) do
         local value = num / den
         log.info("config reply: {} id {} = {}", w, id, value)
         service_ws { config = { wheel = w, id = math.floor(id), value = value } }
+    end)
+end
+
+--- A module command reply echoes the command code, negated when the module
+--- refused (calibration on a fault-parked bridge, a reset the backend could
+--- not complete). Forward the verdict to the service channel as
+--- { command = … } so the CAN tuner can surface it like the serial one does
+--- from its A=/Z= lines.
+for w in pairs(WHEELS) do
+    on(cyphal, "mcmdr_" .. w, function(msg)
+        local code = tonumber(msg.value) or 0
+        log.info("command reply: {} code {}", w, code)
+        service_ws { command = { wheel = w, code = math.floor(code), ok = code > 0 } }
     end)
 end
 

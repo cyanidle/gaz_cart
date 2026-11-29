@@ -3,7 +3,8 @@
 --  state and accepts every command the GUI can send. It exists for bring-up,
 --  bench debugging and remote diagnosis — the control GUI (port 6080) stays
 --  what the operator drives with, and only its tune window comes here for the
---  single-wheel speed and direct-voltage commands this channel alone accepts.
+--  single-wheel speed, direct-voltage and module commands this channel alone
+--  accepts.
 --
 --      radapter cart.lua can0            # cart
 --      radapter clients wrapped around ws://CART:6081
@@ -19,6 +20,7 @@
 ---@field single_wheel fun(wheel: string?, rad_s: number)? single-wheel bench mode, wheel rad/s
 ---@field set_speed fun(wheel: string?, value: number) closed-loop wheel speed, wheel rad/s
 ---@field set_config fun(wheel: string?, id: integer, value: number) runtime config value
+---@field module_command fun(wheel: string?, code: integer) module command (calibrate, reset)
 ---@field direct_voltage fun(wheel: string?, volts: number) open-loop voltage, V (bench/tuner only)
 ---@field stop fun(stopped: boolean) joystick stop-organ gate
 ---@field period_ms integer? snapshot period (default 200)
@@ -54,6 +56,10 @@ return function(cfg)
             assert(id, "config command needs an id")
             assert(value, "config command needs a numeric value")
             cfg.set_config(msg.wheel or "all", math.floor(id), value)
+        elseif action == "command" then
+            local code = tonumber(msg.code)
+            assert(code, "command action needs a numeric code")
+            cfg.module_command(msg.wheel or "all", math.floor(code))
         elseif action == "stop" then
             cfg.stop(msg.value == true)
         else
@@ -62,6 +68,6 @@ return function(cfg)
     end)
 
     each(cfg.period_ms or 200, publish)
-    log.info("service channel: snapshot every {} ms, actions drive/wheel/speed/direct/config/stop/state",
+    log.info("service channel: snapshot every {} ms, actions drive/wheel/speed/direct/config/command/stop/state",
         cfg.period_ms or 200)
 end

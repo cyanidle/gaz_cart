@@ -61,6 +61,39 @@ assert(defs.READ_REQUEST_NUM == read_num,
 assert(defs.READ_REQUEST_VALUE == read_num,
     "READ_REQUEST_VALUE must round-trip to READ_REQUEST_NUM on the wire")
 
+-- The module command codes mirror MODULE_CMD_* in firmware/App/app.cpp: the
+-- Cyphal command topic carries them as one Integer32 (4200 + node id) and the
+-- serial bench channel maps them onto its own letters (A, Z).
+local lua_cmds = {}
+for key, value in pairs(defs) do
+    if type(value) ~= "table" and key:match("^MODULE_CMD_") then
+        lua_cmds[key] = value
+    end
+end
+local app = assert(
+    io.open(SCRIPT_DIR .. "/../firmware/App/app.cpp", "r"),
+    "cannot read firmware/App/app.cpp"
+)
+local fw_cmds = {}
+for line in app:lines() do
+    local name, value = line:match("^static constexpr int32_t MODULE_CMD_([%u%d_]+)%s*=%s*(%-?%d+)")
+    if name then fw_cmds[name] = tonumber(value) end
+end
+app:close()
+assert(next(fw_cmds), "app.cpp has no MODULE_CMD_ constants")
+assert(next(lua_cmds), "config_defs has no MODULE_CMD_ constants")
+for name, value in pairs(fw_cmds) do
+    assert(lua_cmds["MODULE_CMD_" .. name] == value,
+        ("command code mismatch for MODULE_CMD_%s: config_defs %s, app.cpp %s")
+            :format(name, tostring(lua_cmds["MODULE_CMD_" .. name]), tostring(value)))
+    lua_cmds["MODULE_CMD_" .. name] = nil
+end
+local extra_cmds = {}
+for key in pairs(lua_cmds) do extra_cmds[#extra_cmds + 1] = key end
+table.sort(extra_cmds)
+assert(#extra_cmds == 0,
+    "config_defs has MODULE_CMD_* constants app.cpp does not: " .. table.concat(extra_cmds, " "))
+
 local count = 0
 local ids = {}
 for key, param in pairs(defs) do

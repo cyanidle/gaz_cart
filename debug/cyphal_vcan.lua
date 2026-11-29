@@ -4,13 +4,14 @@
 --      radapter debug/cyphal_vcan.lua
 --
 --  Four simulated wheel modules (node ids 1..4, the cart's DIP ids) publish the
---  wheel-angle (7100+n) and wheel-rate (7200+n) topics and answer a config read
---  on the config-reply topic (4150+n); the cart node (id 100) subscribes and
---  publishes the speed (4000+n, wheel rad/s), direct-voltage (4050+n) and
---  config (4100+n) commands exactly as cart.lua does. The real nodes/odo.lua is
---  wired on top of it, so the odometry integration runs for real. A raw CAN
---  worker on the same virtual bus records what is actually on the wire, so the
---  CAN FD requirement is measured, not assumed.
+--  wheel-angle (7100+n) and wheel-rate (7200+n) topics, answer a config read
+--  on the config-reply topic (4150+n) and echo a module command on the
+--  command-reply topic (4250+n); the cart node (id 100) subscribes and
+--  publishes the speed (4000+n, wheel rad/s), direct-voltage (4050+n),
+--  config (4100+n) and command (4200+n) messages exactly as cart.lua does. The
+--  real nodes/odo.lua is wired on top of it, so the odometry integration runs
+--  for real. A raw CAN worker on the same virtual bus records what is actually
+--  on the wire, so the CAN FD requirement is measured, not assumed.
 -- =============================================================================
 
 package.path = SCRIPT_DIR .. "/../?.lua;" .. package.path
@@ -25,6 +26,7 @@ local WHEELS = { fl = 1, fr = 2, rl = 3, rr = 4 }
 local PORT = {
     angle = 7100, velocity = 7200, speed_cmd = 4000,
     direct_cmd = 4050, config = 4100, config_reply = 4150,
+    command = 4200, command_reply = 4250,
 }
 local CART_NODE = 100
 local TRACK_WIDTH = 0.30
@@ -62,9 +64,11 @@ for w, nid in pairs(WHEELS) do
     subscribe["trv_" .. w]  = { type = "uavcan.si.unit.angle.Scalar.1.0",      port = PORT.angle        + nid }
     subscribe["spd_" .. w]  = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.velocity     + nid }
     subscribe["cfgr_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0", port = PORT.config_reply + nid }
+    subscribe["mcmdr_" .. w] = { type = "uavcan.primitive.scalar.Integer32.1.0", port = PORT.command_reply + nid }
     publish  ["cmd_" .. w]  = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.speed_cmd    + nid }
     publish  ["dir_" .. w]  = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.direct_cmd   + nid }
     publish  ["cfg_" .. w]  = { type = "uavcan.primitive.array.Integer32.1.0", port = PORT.config       + nid }
+    publish  ["mcmd_" .. w]  = { type = "uavcan.primitive.scalar.Integer32.1.0", port = PORT.command    + nid }
 end
 
 local cart = Cyphal {
@@ -76,6 +80,7 @@ local cart = Cyphal {
 local wheel_v = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
 local wheel_angle = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
 local config_reply = {} -- cfgr triples by wheel, for the read-back check
+local command_reply = {} -- echoed module-command codes by wheel
 local seen = { trv = 0, spd = 0 }
 for w in pairs(WHEELS) do
     on(cart, "spd_" .. w, function(msg)
@@ -91,12 +96,15 @@ for w in pairs(WHEELS) do
         if type(triple) ~= "table" and type(triple) ~= "userdata" then return end
         config_reply[w] = { triple[1], triple[2], triple[3] }
     end)
+    on(cart, "mcmdr_" .. w, function(msg)
+        command_reply[w] = msg.value
+    end)
 end
 
 -- ---- the modules: what a wheel firmware publishes and accepts ----------------
 local modules = {}
 for w, nid in pairs(WHEELS) do
-    local m = { wheel = w, node_id = nid, angle = 0.0, cmd = {}, dir = {}, cfg = {}, values = {} }
+    local m = { wheel = w, node_id = nid, angle = 0.0, cmd = {}, dir = {}, cfg = {}, mcmd = {}, values = {} }
     m.node = Cyphal {
         can = new_can(),
         node_id = nid,
@@ -104,15 +112,23 @@ for w, nid in pairs(WHEELS) do
             angle    = { type = "uavcan.si.unit.angle.Scalar.1.0",      port = PORT.angle        + nid },
             velocity = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.velocity     + nid },
             reply    = { type = "uavcan.primitive.array.Integer32.1.0", port = PORT.config_reply + nid },
+            mreply   = { type = "uavcan.primitive.scalar.Integer32.1.0", port = PORT.command_reply + nid },
         },
         subscribe = {
-            cmd = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.speed_cmd  + nid },
-            dir = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.direct_cmd + nid },
-            cfg = { type = "uavcan.primitive.array.Integer32.1.0", port = PORT.config     + nid },
+            cmd  = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.speed_cmd  + nid },
+            dir  = { type = "uavcan.primitive.scalar.Real32.1.0",   port = PORT.direct_cmd + nid },
+            cfg  = { type = "uavcan.primitive.array.Integer32.1.0", port = PORT.config     + nid },
+            mcmd = { type = "uavcan.primitive.scalar.Integer32.1.0", port = PORT.command   + nid },
         },
     }
     on(m.node, "cmd", function(msg) m.cmd[#m.cmd + 1] = msg.value end)
     on(m.node, "dir", function(msg) m.dir[#m.dir + 1] = msg.value end)
+    on(m.node, "mcmd", function(msg)
+        -- a command echoes its code on the command-reply topic, negated when
+        -- refused (firmware/App/app.cpp CommandSub); these modules never refuse
+        m.mcmd[#m.mcmd + 1] = msg.value
+        m.node { mreply = { value = msg.value } }
+    end)
     on(m.node, "cfg", function(msg)
         local triple = msg.value
         m.cfg[#m.cfg + 1] = triple
@@ -171,6 +187,18 @@ local function set_config(wheel, id, value)
         for w in pairs(WHEELS) do msg["cfg_" .. w] = { value = { id, num, den } } end
     else
         msg["cfg_" .. wheel] = { value = { id, num, den } }
+    end
+    cart(msg)
+end
+
+-- One module command code (config_defs MODULE_CMD_*) to a wheel or all four,
+-- exactly the way cart.lua's service channel sends it.
+local function send_command(wheel, code)
+    local msg = {}
+    if not wheel or wheel == "all" then
+        for w in pairs(WHEELS) do msg["mcmd_" .. w] = { value = code } end
+    else
+        msg["mcmd_" .. wheel] = { value = code }
     end
     cart(msg)
 end
@@ -241,6 +269,28 @@ check(reply and math.floor(reply[1]) == config_defs.pid_kp.id
 check(#modules[2].cfg[#modules[2].cfg] > 0
     and modules[2].values[config_defs.pid_kp.id] == 27.57,
     "a read request is not a write: the live value is untouched")
+
+-- ---- the module commands: one Integer32 code, echoed on 4250+n ---------------
+-- Calibration and the driver reset ride the command topic as one Integer32 and
+-- the module echoes the code back, so the cart's tuner gets its verdict.
+send_command("all", config_defs.MODULE_CMD_RESET)
+sleep(300)
+local all_cmd = true
+for _, m in pairs(modules) do
+    if m.mcmd[#m.mcmd] ~= config_defs.MODULE_CMD_RESET then all_cmd = false end
+end
+check(all_cmd, "an all-wheel module command reaches every module")
+send_command("fl", config_defs.MODULE_CMD_CALIBRATE)
+send_command("rr", config_defs.MODULE_CMD_RESET)
+sleep(500)
+check(#modules[1].mcmd > 0 and modules[1].mcmd[#modules[1].mcmd] == config_defs.MODULE_CMD_CALIBRATE,
+    "module command 4200+1 arrives as the calibrate code")
+check(#modules[4].mcmd > 0 and modules[4].mcmd[#modules[4].mcmd] == config_defs.MODULE_CMD_RESET,
+    "module command 4200+4 arrives as the reset code")
+check(command_reply.fl == config_defs.MODULE_CMD_CALIBRATE,
+    "the calibrate code is echoed on 4250+1")
+check(command_reply.rr == config_defs.MODULE_CMD_RESET,
+    "the reset code is echoed on 4250+4")
 
 set_speed("all", 0.0)
 sleep(300)

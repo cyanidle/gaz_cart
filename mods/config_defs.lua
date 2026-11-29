@@ -140,4 +140,13 @@ local defs = {
 defs.READ_REQUEST_NUM = -999999
 defs.READ_REQUEST_VALUE = -999999.0
 
+-- Module commands beyond a set-point: calibration and the driver reset. Over
+-- Cyphal one Integer32 code rides the command topic (4200 + node id) and the
+-- module echoes it on the command-reply topic (4250 + node id), negated when
+-- it refused; the serial bench channel carries the same commands as its own
+-- letters (A = calibrate, Z = reset). Kept in step with the MODULE_CMD_*
+-- constants in firmware/App/app.cpp; tests/config_defs.lua checks the sync.
+defs.MODULE_CMD_CALIBRATE = 1
+defs.MODULE_CMD_RESET = 2
+
 return defs

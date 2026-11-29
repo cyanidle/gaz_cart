@@ -7,10 +7,12 @@
 -- Covers what the tuner must do over CAN: the service-channel handshake, the
 -- per-wheel state snapshot reaching the view, the message shapes for a wheel
 -- speed, an open-loop voltage and a config write, the wheel selector (switching
--- parks the wheel it leaves), a typed value (parameter or voltage range) taking
--- either decimal separator, and the hover help on every parameter name
--- (mods/tuner_help.lua text + a sketch that follows the value, while the slider
--- and the value field stay popup-free). Screenshots go to $TUNER_SHOT_DIR.
+-- parks the wheel it leaves and re-reads the one it joins), a typed value
+-- (parameter or voltage range) taking either decimal separator, the module
+-- commands (calibrate, driver reset) and their verdicts, and the hover help on
+-- every parameter name (mods/tuner_help.lua text + a sketch that follows the
+-- value, while the slider and the value field stay popup-free). Screenshots go
+-- to $TUNER_SHOT_DIR.
 
 local REPO = SCRIPT_DIR .. "/.."
 local PORT = 16081
@@ -23,6 +25,9 @@ local tuner_help = require "mods.tuner_help"
 local received = {}
 -- flipped mid-test to prove the tuner reports the stop organ
 local stop_engaged = false
+-- flipped mid-test to prove a refused calibration is not misreported as a
+-- failed driver reset (the module echoes the refused code negated)
+local refuse_calibration = false
 local server = WebsocketServer { name = "fake_cart", port = PORT, protocol = "msgpack" }
 pipe(server, function(msg)
     -- a listener message is a lazy view (userdata), not a table: snapshot it
@@ -33,6 +38,13 @@ pipe(server, function(msg)
     -- with the live value on the config-reply path
     if cmd.action == "config" and tonumber(cmd.value) == config_defs.READ_REQUEST_VALUE then
         server { config = { wheel = cmd.wheel or "fl", id = cmd.id, value = 3.0 } }
+        return
+    end
+    -- a module command echoes its code, negated on refusal (cart.lua forwards
+    -- the echo as { command = … })
+    if cmd.action == "command" then
+        local ok = not (refuse_calibration and tonumber(cmd.code) == config_defs.MODULE_CMD_CALIBRATE)
+        server { command = { wheel = cmd.wheel or "fl", code = ok and cmd.code or -cmd.code, ok = ok } }
         return
     end
     server {
@@ -289,6 +301,45 @@ local typed = last_action_since(mark, "config")
 assert(typed, "a typed parameter value sent no config write")
 assert(math.abs(typed.value - 2.5) < 1e-6,
     "a comma decimal lost its fraction in a parameter field: " .. tostring(typed.value))
+
+-- ---- the module commands ride the service channel -----------------------------
+-- Calibration and the driver reset are command codes (config_defs MODULE_CMD_*)
+-- on the command action, and the module's verdict comes back as a status line.
+-- The enable buttons are gone with the firmware's E command.
+assert(not qt:find("enableBtn") and not qt:find("disableBtn"),
+    "the enable buttons must be gone with the firmware's E command")
+mark = #received
+refuse_calibration = true
+qt:click_item("calibrateBtn")
+qt:wait(300)
+local refused = last_action_since(mark, "command")
+assert(refused, "the calibrate button sent no module command")
+assert(refused.code == config_defs.MODULE_CMD_CALIBRATE and refused.wheel == "fr",
+    "the calibrate command carries the wheel and the code: " .. json_encode(refused))
+assert(tostring(qt:prop("telemetryLabel", "text")):find("калибровка отклонена"),
+    "a refused calibration must say so, not blame the driver reset: "
+        .. tostring(qt:prop("telemetryLabel", "text")))
+mark = #received
+refuse_calibration = false
+qt:click_item("calibrateBtn")
+qt:wait(300)
+local calib = last_action_since(mark, "command")
+assert(calib, "the calibrate button sent no module command")
+assert(calib.code == config_defs.MODULE_CMD_CALIBRATE and calib.wheel == "fr",
+    "the calibrate command carries the wheel and the code: " .. json_encode(calib))
+assert(tostring(qt:prop("telemetryLabel", "text")):find("калибровка выполнена"),
+    "the calibration verdict did not reach the status bar: "
+        .. tostring(qt:prop("telemetryLabel", "text")))
+mark = #received
+qt:click_item("driverResetBtn")
+qt:wait(300)
+local reset_cmd = last_action_since(mark, "command")
+assert(reset_cmd, "the driver-reset button sent no module command")
+assert(reset_cmd.code == config_defs.MODULE_CMD_RESET and reset_cmd.wheel == "fr",
+    "the driver-reset command carries the wheel and the code: " .. json_encode(reset_cmd))
+assert(tostring(qt:prop("telemetryLabel", "text")):find("мост перезапущен"),
+    "the driver-reset verdict did not reach the status bar: "
+        .. tostring(qt:prop("telemetryLabel", "text")))
 
 -- ---- value read-back over CAN ------------------------------------------------
 -- A read rides the config-write path with the magic value; the module's answer

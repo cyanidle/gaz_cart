@@ -64,9 +64,25 @@ local TEXT = {
         en = "reading the values back from the module…",
         ru = "читаю значения из модуля…",
     },
-    status_enable_cart = {
-        en = "enable is owned by the cart; a wheel command energizes the module",
-        ru = "включением управляет пульт; команда колеса подаёт питание на модуль",
+    status_calibrating = {
+        en = "calibrating R/L — the wheel must be free to move",
+        ru = "калибрую R/L — колесо должно свободно двигаться",
+    },
+    status_cmd_calibrated = {
+        en = "calibration done",
+        ru = "калибровка выполнена",
+    },
+    status_cmd_calibrate_failed = {
+        en = "calibration refused: the bridge is fault-parked",
+        ru = "калибровка отклонена: мост остановлен по аварии",
+    },
+    status_cmd_reset = {
+        en = "driver reset: bridge re-armed",
+        ru = "сброс драйвера: мост перезапущен",
+    },
+    status_cmd_reset_failed = {
+        en = "driver reset failed",
+        ru = "сброс драйвера не удался",
     },
     status_console_serial = {
         en = "the console is a serial feature",
@@ -109,17 +125,13 @@ local TEXT = {
         ru = "не смог открыть {}",
     },
     diag_v1 = {
-        en = "v={:.2f} rad/s   i={:.2f} A   bus={:.1f} V   {}   driver {}",
-        ru = "v={:.2f} рад/с   i={:.2f} А   шина={:.1f} В   {}   привод {}",
+        en = "v={:.2f} rad/s   i={:.2f} A   bus={:.1f} V   {}",
+        ru = "v={:.2f} рад/с   i={:.2f} А   шина={:.1f} В   {}",
     },
     diag_status = {
         en = "t={:.3f}  v={:.2f} rad/s  {}",
         ru = "t={:.3f}  v={:.2f} рад/с  {}",
     },
-    driver_on = { en = "on", ru = "вкл" },
-    driver_off = { en = "off", ru = "выкл" },
-    enabled = { en = "enabled", ru = "включён" },
-    disabled = { en = "disabled", ru = "отключён" },
     fault_none = { en = "NONE", ru = "норма" },
     fault_invalid_hall = { en = "INVALID_HALL", ru = "сбой Холла" },
     fault_invalid_supply = { en = "INVALID_SUPPLY", ru = "просадка питания" },

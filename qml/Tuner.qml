@@ -6,8 +6,10 @@ import "Tr"
 import "Num"
 
 // One bench tuner view for both transports (mods/tuner.lua decides which):
-//   serial  a module over USART2 — per-phase diagnostics, read-back, enable
+//   serial  a module over USART2 — per-phase diagnostics and read-back
 //   can     the cart's service channel — per-wheel target/actual speed only
+//
+// The module commands (calibrate, driver reset) work on both transports.
 //
 // The parameter rows carry hover help (qml/ParamHelp.qml): hovering a
 // parameter's name shows what that knob does and a small sketch of the effect at
@@ -22,7 +24,6 @@ Item {
     property real maxVoltage: model.max_voltage ? model.max_voltage : 10.0
     property real minVoltage: model.min_voltage ? model.min_voltage : -10.0
     property bool diagnostics: model.diagnostics === true
-    property bool canEnable: model.can_enable === true
     property bool canReadBack: model.readback === true
     property string transport: model.transport ? model.transport : "serial"
     property string wheel: model.wheel ? model.wheel : ""
@@ -435,18 +436,6 @@ Item {
             spacing: 8
 
             Button {
-                objectName: "enableBtn"
-                visible: root.canEnable
-                text: Tr.t("tune_enable")
-                onClicked: root.model.send({ enable: true })
-            }
-            Button {
-                objectName: "disableBtn"
-                visible: root.canEnable
-                text: Tr.t("tune_disable")
-                onClicked: root.model.send({ enable: false })
-            }
-            Button {
                 objectName: "resetBtn"
                 text: Tr.t("tune_reset")
                 // Zeroes the drive sliders and both set-points; parameters stay.
@@ -464,9 +453,15 @@ Item {
             }
             Button {
                 objectName: "calibrateBtn"
-                visible: root.diagnostics
                 text: Tr.t("tune_calibrate")
-                onClicked: root.model.send({ line: "A" })
+                onClicked: root.model.send({ calibrate: true })
+            }
+            Button {
+                objectName: "driverResetBtn"
+                // Pulses the bridge to clear a latched gate-driver fault; the
+                // set-points stay zero, unlike resetBtn above.
+                text: Tr.t("tune_driver_reset")
+                onClicked: root.model.send({ driver_reset: true })
             }
             Button {
                 objectName: "readbackBtn"

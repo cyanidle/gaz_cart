@@ -4,14 +4,14 @@
 --  gaz_joystick (/dev/hidraw5) -> USART2 bench channel of a module
 --  (/dev/ttyACM0): the chosen axis sets the wheel speed target in rad/s,
 --  rescaled from a deadzone around the centre (full deflection commands
---  ±`rate` rad/s). The script enables the driver once the
---  board answers and parks it on exit (T0, X, E0).
+--  ±`rate` rad/s). The script zeroes the set-points on exit (T0, X).
 --
 --  The stop switch is an axis at its low extreme (slider = -1 by default):
---  below stop-below the drive gets T0, X, E0 and stays disabled, above
---  resume-above it is enabled again. The gap between the thresholds is
---  hysteresis, so a channel hovering at the edge cannot flap the driver. The
---  drive is also held at zero when joystick reports stop arriving for 0.5 s.
+--  below stop-below the drive gets T0 and X and stays parked, above
+--  resume-above it is armed again (Z re-arms the bridge, which also clears a
+--  latched gate-driver fault). The gap between the thresholds is hysteresis,
+--  so a channel hovering at the edge cannot flap the drive. The drive is also
+--  held at zero when joystick reports stop arriving for 0.5 s.
 --
 --    build/bin/radapter debug/motor.lua [port=/dev/ttyACM0] [hidraw=/dev/hidraw5]
 --        [axis=y] [invert] [deadzone=0.05] [rate=5]
@@ -35,7 +35,7 @@ usage: radapter debug/motor.lua [port=/dev/ttyACM0] [hidraw=/dev/hidraw5]
   rate           wheel speed at full deflection, rad/s
   stop-axis      axis used as the stop switch; empty string disables it
   stop-below     stop-axis value at or below which the drive is parked
-  resume-above   stop-axis value at or above which the drive is enabled again
+  resume-above   stop-axis value at or above which the drive is armed again
 
 Full deflection commands ±rate rad/s. The module clamps the target to what its
 own rail can regulate (and says so with a `#` line), so the script cannot ask
@@ -157,19 +157,17 @@ local function park()
     target = 0.0
     command("T0")
     command("X")
-    command("E0")
 end
 
 local function arm()
     command("M0")
     command("D0")
-    command("E0")
-    command("E1")
-    sleep(1000)
-    command("Q0")
+    -- the bridge starts enabled; Z zeroes both set-points and pulses it, which
+    -- also re-arms one latched on a gate-driver fault
+    command("Z")
     drive(0.0, true)
     armed = true
-    log.info("drive enabled: axis '{}' sets the wheel speed, ±{} rad/s; stop when {} <= {}",
+    log.info("drive armed: axis '{}' sets the wheel speed, ±{} rad/s; stop when {} <= {}",
         opts.axis, opts.rate, opts.stop_axis, opts.stop_below)
 end
 
@@ -236,7 +234,6 @@ end)
 on_shutdown(function()
     motor("T0")
     motor("X")
-    motor("E0")
 end)
 
 log.info("probing {} (the board answers ~12 s after flashing)", opts.port)

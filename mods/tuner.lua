@@ -7,7 +7,10 @@
 --            forwards config writes to the modules on the Cyphal config topic
 --            and the module's config replies back, so value read-back works on
 --            both transports (over CAN a read rides the config-write path with
---            the magic value mods/config_defs.lua names).
+--            the magic value mods/config_defs.lua names). The module commands
+--            (calibration, the driver reset) travel the same way: serial
+--            letters A/Z, over CAN the service channel's command action onto
+--            the Cyphal command topic, with the verdict forwarded back.
 --
 --  Entry points: gui.lua (the cart GUI, `can` by default and `serial=<port>`
 --  for a module on the bench) and debug/tune.lua (serial bench launcher). Both
@@ -20,7 +23,6 @@
 --    target_max_rad_s full scale of the target-speed slider, wheel rad/s
 --    max_voltage, min_voltage, wheel, wheels, transport
 --    diagnostics     true when per-phase telemetry exists (serial only)
---    can_enable      true when the bridge enable can be commanded (serial)
 --    readback        true when the values shown were read from the module
 --    status          one line of text for the bottom bar
 --    diag            { tgt_rad_s, act_rad_s, iq, uq, ud, im, bus, t_ms } —
@@ -38,16 +40,28 @@
 --    raise           bumped on every press: the window is shown and raised, so
 --                    one the operator closed comes back
 --  Messages it sends are the tuner's own: { line = "K"|"W"|"W1" } (serial),
---  { record = "start", path = … } / { record = "stop" } on either transport, and
+--  { record = "start", path = … } / { record = "stop" } on either transport,
+--  { calibrate = true } / { driver_reset = true } — the module commands, which
+--  every transport carries (serial letters A/Z, the CAN command topic) — and
 --  the tuner window's { open = "diag" } — the button that opens it.
 -- =============================================================================
 
 local config_defs = require "mods.config_defs"
 local tuner_help = require "mods.tuner_help"
 local i18n = require "mods.i18n"
+local socket = require "socket"
 
 local MODULE_DIR = (debug.getinfo(1, "S").source:gsub("^@", "")):match("^(.*)[/\\][^/\\]*$")
 local REPO_DIR = MODULE_DIR .. "/.."
+
+-- A command verdict owns the status bar for this long: live telemetry rewrites
+-- it every few milliseconds (serial D samples ~14 ms, the CAN snapshot 200 ms)
+-- and would erase a verdict before the operator reads it.
+local STATUS_HOLD_S = 2.0
+
+-- "Calibrating…" must outlive the whole R/L measurement, not just the next
+-- telemetry sample.
+local CALIBRATING_HOLD_S = 10.0
 
 local Tuner = {}
 Tuner.__index = Tuner
@@ -56,6 +70,35 @@ local FAULT_NAMES = {
     "fault_none", "fault_invalid_hall", "fault_invalid_supply",
     "fault_invalid_command", "fault_stalled", "fault_overcurrent", "fault_driver",
 }
+
+---Localized name of the FAULT enum value a module reports in its `D` line
+---(there `f=` is the numeric enum).
+local function fault_name(code)
+    local key = FAULT_NAMES[math.floor((tonumber(code) or 0) + 0.5) + 1]
+    if key then return i18n.text(key) end
+    return i18n.fmt("fault_unknown", tostring(code))
+end
+
+-- The S line carries the fault as the firmware's textual name (serial_line.cpp
+-- fault_name), unlike the D line's numeric enum.
+local FAULT_TEXT_KEYS = {
+    NONE            = "fault_none",
+    INVALID_HALL    = "fault_invalid_hall",
+    INVALID_SUPPLY  = "fault_invalid_supply",
+    INVALID_COMMAND = "fault_invalid_command",
+    STALLED         = "fault_stalled",
+    OVERCURRENT     = "fault_overcurrent",
+    DRIVER_FAULT    = "fault_driver",
+}
+
+---Localized fault for the `S` line, whose `f=` is the firmware's textual name.
+local function fault_text(line)
+    local text = line:match("f=([%u_]+)")
+    local key = text and FAULT_TEXT_KEYS[text]
+    if key then return i18n.text(key) end
+    if text then return i18n.fmt("fault_unknown", text) end
+    return i18n.text("fault_none")
+end
 
 -- The service channel addresses one wheel of a four-module cart.
 local CAN_WHEELS = { "fl", "fr", "rl", "rr" }
@@ -167,7 +210,6 @@ function Tuner.new(opts)
         max_voltage = self.vmax,
         min_voltage = -self.vmax,
         diagnostics = self.transport == "serial",
-        can_enable = self.transport == "serial",
         readback = true,
         status = i18n.text("status_connecting"),
         lang = i18n.lang,
@@ -207,8 +249,32 @@ function Tuner:_is_wheel(name)
     return false
 end
 
-function Tuner:_status(text)
+---Status line of the tuner window. `hold_s`, when given, keeps the line safe
+---from telemetry-driven rewrites for that many seconds; a plain call takes the
+---bar for its caller and ends any hold still running.
+---@param text string
+---@param hold_s number? seconds the line is protected from telemetry
+function Tuner:_status(text, hold_s)
     self.view { status = text }
+    if hold_s then
+        self.status_hold_until = socket.gettime() + hold_s
+    else
+        self.status_hold_until = nil
+    end
+end
+
+---@return boolean true while a status hold is running
+function Tuner:_status_held()
+    local deadline = self.status_hold_until
+    return deadline ~= nil and socket.gettime() < deadline
+end
+
+---Telemetry-driven status (an S/D sample, the CAN state snapshot): it yields
+---to a command verdict still inside its hold.
+---@param text string
+function Tuner:_telemetry_status(text)
+    if self:_status_held() then return end
+    self:_status(text)
 end
 
 ---One message from either window. During the serial probe only the local
@@ -414,8 +480,11 @@ function Tuner:_on_view(msg)
         self:_send_target(math.max(-self.target_max, math.min(self.target_max, msg.target)))
     elseif msg.voltage ~= nil then
         self:_send_voltage(msg.voltage)
-    elseif msg.enable ~= nil then
-        self:_send_enable(msg.enable == true)
+    elseif msg.calibrate then
+        self:_status(i18n.text("status_calibrating"), CALIBRATING_HOLD_S)
+        self:_send_module_command(config_defs.MODULE_CMD_CALIBRATE)
+    elseif msg.driver_reset then
+        self:_send_module_command(config_defs.MODULE_CMD_RESET)
     elseif msg.zero then
         self:_send_target(0.0)
         self:_send_voltage(0.0)
@@ -445,7 +514,6 @@ function Tuner:park()
         -- the bench channel owns the driver, so it can also park it and stop
         -- the telemetry stream; over CAN both belong to the cart
         self.motor("X")
-        self.motor("E0")
         self.motor("M0")
         self.motor("V0")
     end
@@ -516,13 +584,9 @@ function Tuner:_on_serial_line(line)
                 bus = fields.b, t_ms = fields.n,
             },
         }
-        local fault_index = math.floor((fields.f or 0) + 0.5) + 1
-        local fault_key = FAULT_NAMES[fault_index]
-        local fault = fault_key and i18n.text(fault_key)
-            or i18n.fmt("fault_unknown", tostring(fields.f))
-        self:_status(i18n.fmt("diag_v1",
-            fields.v or 0.0, fields.iq or 0.0, fields.b or 0.0, fault,
-            i18n.text(fields.e == 1 and "driver_on" or "driver_off")))
+        self:_telemetry_status(i18n.fmt("diag_v1",
+            fields.v or 0.0, fields.iq or 0.0, fields.b or 0.0,
+            fault_name(fields.f)))
     elseif line:match("^S ") then
         if self.answered then self.answered() end
         local fields = {}
@@ -536,15 +600,26 @@ function Tuner:_on_serial_line(line)
                 iq = fields.i,
             },
         }
-        self:_status(i18n.fmt("diag_status",
-            fields.t or 0.0, fields.v or 0.0,
-            i18n.text(fields.e == 1 and "enabled" or "disabled")))
+        self:_telemetry_status(i18n.fmt("diag_status",
+            fields.t or 0.0, fields.v or 0.0, fault_text(line)))
     elseif line:match("^C%d+=") then
         local id, value = line:match("^C(%d+)=(%-?[%d.]+)")
         if id and value then
             self.values = self.values or {}
             self.values[tonumber(id)] = tonumber(value)
         end
+    elseif line == "A=1" or line == "A=0" then
+        log.info("< {}", line)
+        self:_output_line(line)
+        self:_status(i18n.text(line == "A=1"
+            and "status_cmd_calibrated" or "status_cmd_calibrate_failed"),
+            STATUS_HOLD_S)
+    elseif line == "Z=1" or line == "Z=0" then
+        log.info("< {}", line)
+        self:_output_line(line)
+        self:_status(i18n.text(line == "Z=1"
+            and "status_cmd_reset" or "status_cmd_reset_failed"),
+            STATUS_HOLD_S)
     elseif line:match("^I ") then
         log.info("< {}", line)
         self:_output_line(line)
@@ -651,12 +726,16 @@ function Tuner:_send_voltage(volts)
     end
 end
 
-function Tuner:_send_enable(on)
-    if self.transport ~= "serial" then
-        self:_status(i18n.text("status_enable_cart"))
-        return
+---One module command (a code from config_defs MODULE_CMD_*: calibration, the
+---driver reset). The serial bench channel carries each command as its own
+---letter; over CAN it rides the service channel's command action, and the
+---verdict comes back on either transport as a status line.
+function Tuner:_send_module_command(code)
+    if self.transport == "serial" then
+        self.motor(code == config_defs.MODULE_CMD_CALIBRATE and "A" or "Z")
+    else
+        self.client { action = "command", wheel = self.wheel, code = code }
     end
-    self.motor(on and "E1" or "E0")
 end
 
 function Tuner:_terminal(line)
@@ -700,19 +779,37 @@ function Tuner:_open_can(opts)
             self:_on_service_config(msg.config)
             return
         end
+        local command = msg.command
+        if command then
+            -- a command verdict for a wheel the operator has left is dropped,
+            -- like a config reply; a refusal echoes the code negated, so the
+            -- command is identified by its magnitude and the verdict by ok
+            if command.wheel ~= self.wheel then return end
+            local code = math.floor(math.abs(tonumber(command.code) or 0))
+            local key
+            if code == config_defs.MODULE_CMD_CALIBRATE then
+                key = command.ok and "status_cmd_calibrated" or "status_cmd_calibrate_failed"
+            else
+                key = command.ok and "status_cmd_reset" or "status_cmd_reset_failed"
+            end
+            self:_status(i18n.text(key), STATUS_HOLD_S)
+            return
+        end
         local state = msg.state
         if not state then return end
         local wheels = state.wheels or {}
         local wheel = wheels[self.wheel] or {}
         local tgt = wheel.tgt or 0.0
         local act = wheel.act or 0.0
-        self.view {
-            diag = { tgt_rad_s = tgt, act_rad_s = act },
-            status = i18n.fmt("status_target", self.wheel, tgt, act),
-        }
+        local push = { diag = { tgt_rad_s = tgt, act_rad_s = act } }
+        local text = i18n.fmt("status_target", self.wheel, tgt, act)
         if state.joystick and state.joystick.stopped then
-            self.view { status = i18n.fmt("status_stopped", self.wheel) }
+            text = i18n.fmt("status_stopped", self.wheel)
         end
+        -- the snapshot is telemetry: a verdict still inside its hold keeps
+        -- the bar, while the chart sample goes through untouched
+        if not self:_status_held() then push.status = text end
+        self.view(push)
     end)
 
     self.client { action = "state" }
