@@ -73,7 +73,7 @@ still packages only frames, nav and slam.
 `/dev/hidraw*` is root-only by default. Install the udev rule once:
 
 ```sh
-sudo joystick/install-udev.sh    # idempotent, reloads and re-triggers udev
+sudo plugins/joystick/install-udev.sh    # idempotent, reloads and re-triggers udev
 ```
 
 It grants `plugdev` read access to `0483:5710`; replug the joystick afterwards.
@@ -81,7 +81,7 @@ It grants `plugdev` read access to `0483:5710`; replug the joystick afterwards.
 ## Prototype script
 
 ```sh
-build/bin/radapter joystick/joystick.lua [/dev/hidraw5]
+build/bin/radapter plugins/joystick/joystick.lua [/dev/hidraw5]
 ```
 
 Prints one line per change and nothing while the sticks are still:

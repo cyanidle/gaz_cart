@@ -32,6 +32,10 @@ tree dirty — every coherent step lands in a commit before you move on:
 - `firmware/` — STM32 wheel-module firmware (git submodule). Uses `libvoltbro`
   (`firmware/Drivers/libvoltbro`, also a submodule) and `libcxxcanard`.
 - `radapter/` — the radapter engine (git submodule). See `radapter/CLAUDE.md`.
+- `plugins/` — the native radapter plugins built by this repo: `frames/`
+  (`gaz_frames`), `nav/` (`gaz_nav`), `slam/` (`gaz_slam`) and `joystick/`
+  (`gaz_joystick`); each carries its own `CMakeLists.txt`, `definitions.lua`
+  and smoke scripts.
 - `cart.lua` — cart runtime: drives the 4 modules and integrates odometry. It
   owns the wheel geometry alone (`WHEEL_RADIUS` 0.34 m, top speed `MAX_LIN_SPD`
   0.5 m/s): the twist sources are normalized, the cart turns them into per-wheel
@@ -95,11 +99,11 @@ tree dirty — every coherent step lands in a commit before you move on:
   keys + call sites) / `tests/tuner_help.lua` fail.
 - `gui.lua` — tuning GUI: the tuner window plus the nav and teleop views;
   connects to `cart.lua`'s websockets from another host.
-- `joystick/` — native `gaz_joystick` plugin: a HID **source** worker for the
+- `plugins/joystick/` — native `gaz_joystick` plugin: a HID **source** worker for the
   Universal RC Joystick (`/dev/hidraw*`) that emits `{axes, buttons, raw}`.
   `nodes/joystick.lua` turns it into a drive source (throttle on one axis, turn
   on the other, the slider as a stop organ) once `cart.lua`'s `JOYSTICK` tunable
-  names its hidraw node. `joystick/install-udev.sh` installs the plugdev access
+  names its hidraw node. `plugins/joystick/install-udev.sh` installs the plugdev access
   rule, and it is not part of the `gaz-cart` DEB yet.
 
 ## Submodules are vendored forks

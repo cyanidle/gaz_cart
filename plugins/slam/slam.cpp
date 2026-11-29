@@ -17,7 +17,7 @@
 
 #include "radapter/radapter.hpp"
 #include "radapter/worker.hpp"
-#include "nav/nav_common.hpp"
+#include "plugins/nav/nav_common.hpp"
 
 using namespace radapter;
 

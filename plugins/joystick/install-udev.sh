@@ -1,6 +1,6 @@
 #!/bin/sh
 # Idempotently installs the hidraw access rule for the Universal RC Joystick.
-#   sudo joystick/install-udev.sh
+#   sudo plugins/joystick/install-udev.sh
 set -eu
 
 rule_src="$(cd "$(dirname "$0")" && pwd)/99-gaz-hidraw-joystick.rules"
