@@ -192,7 +192,11 @@ function Tuner.new(opts)
     -- holds the module's own output (`K` counters, the loop-trace dump, EEPROM
     -- and boot lines) and the record controls, which a tuning session does not
     -- need on screen the whole time.
-    self.view = QML { url = opts.view or (REPO_DIR .. "/qml/TunerWindow.qml") }
+    -- A table injects a foreign view (webgui.lua serves browsers instead of
+    -- opening a local window): pushes go through its call, and the embedder
+    -- pipes the incoming messages itself.
+    local custom_view = type(opts.view) == "table" and opts.view or nil
+    self.view = custom_view or QML { url = opts.view or (REPO_DIR .. "/qml/TunerWindow.qml") }
 
     self.output = {}
     self.log_file = nil
@@ -201,26 +205,16 @@ function Tuner.new(opts)
     self.diag_status_text = i18n.text("diag_idle")
     self.diag_raise = 0
 
-    self.view {
-        transport = self.transport,
-        wheel = self.wheel,
-        wheels = self.wheels,
-        params = self.params,
-        target_max_rad_s = self.target_max,
-        max_voltage = self.vmax,
-        min_voltage = -self.vmax,
-        diagnostics = self.transport == "serial",
-        readback = true,
-        status = i18n.text("status_connecting"),
-        lang = i18n.lang,
-    }
+    self:_push_initial()
 
     -- The serial probe can take 20 s: a language throw must not fall on the
     -- floor meanwhile, while anything that would touch the transport has to
     -- wait until it exists. Both windows speak to the same model, so the
     -- routing is shared.
     self.opening = true
-    pipe(self.view, function(msg) return self:_dispatch(msg) end)
+    if not custom_view then
+        pipe(self.view, function(msg) return self:_dispatch(msg) end)
+    end
 
     if self.log_path then
         -- `log=` on the command line starts recording before the probe's first
@@ -236,6 +230,25 @@ function Tuner.new(opts)
 
     self.opening = false
     return self
+end
+
+---Hand a view the whole model state. The local window gets it once at
+---construction; a browser (webgui.lua) gets it again on every (re)connect, so
+---a page reload lands on the current parameters instead of the defaults.
+function Tuner:_push_initial()
+    self.view {
+        transport = self.transport,
+        wheel = self.wheel,
+        wheels = self.wheels,
+        params = self.params,
+        target_max_rad_s = self.target_max,
+        max_voltage = self.vmax,
+        min_voltage = -self.vmax,
+        diagnostics = self.transport == "serial",
+        readback = true,
+        status = self.status_text or i18n.text("status_connecting"),
+        lang = i18n.lang,
+    }
 end
 
 -- ---- Shared state ------------------------------------------------------------
@@ -255,6 +268,7 @@ end
 ---@param text string
 ---@param hold_s number? seconds the line is protected from telemetry
 function Tuner:_status(text, hold_s)
+    self.status_text = text
     self.view { status = text }
     if hold_s then
         self.status_hold_until = socket.gettime() + hold_s
@@ -298,8 +312,14 @@ end
 ---bring it to the front on every later press.
 function Tuner:open_diagnostics()
     if not self.diag_view then
-        self.diag_view = QML { url = self.diag_url }
-        pipe(self.diag_view, function(msg) return self:_dispatch(msg) end)
+        -- a table diag_url is an injected foreign view (webgui.lua), which
+        -- pipes the incoming messages itself; a string is a local window
+        if type(self.diag_url) == "table" then
+            self.diag_view = self.diag_url
+        else
+            self.diag_view = QML { url = self.diag_url }
+            pipe(self.diag_view, function(msg) return self:_dispatch(msg) end)
+        end
     end
     self.diag_raise = self.diag_raise + 1
     self:_push_diagnostics()
