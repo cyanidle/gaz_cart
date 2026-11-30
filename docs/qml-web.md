@@ -1,8 +1,9 @@
 # One QML codebase for the desktop GUI and the browser
 
 Status: **landed for the tuner**. `ui/Panel/TunerPanel.qml` and its `ui/Widget/`
-sources are the file the desktop tuner window hosts *and* the page
-`webgui.lua` serves — one QML codebase, two thin shells. The remaining panels
+sources are the file the desktop tuner window hosts *and* the page `cart.lua`
+serves itself (`mods/webui.lua`; `webgui.lua` is the standalone launcher over the
+same module) — one QML codebase, two thin shells. The remaining panels
 (diagnostics, teleop, nav) still have a desktop file each and no browser page;
 the mechanism they need is in place.
 
@@ -47,9 +48,12 @@ Desktop (`qml/`): `TunerWindow.qml`, `DiagWindow.qml`, `TeleopWindow.qml`,
 Shared (`ui/`): `Widget/{Slider,NumField,Button,Chart,ParamRow,ParamHelp}.qml`,
 `Panel/TunerPanel.qml`.
 
-Browser: `webgui.lua` serves `ui/Panel/TunerPanel.qml` through `QmlPage` over the
-json hub — the same file the desktop window hosts. The old `web/src` pureqml
-tree is retired and nothing serves it any more.
+Browser: `mods/webui.lua` serves `ui/Panel/TunerPanel.qml` through `QmlPage` over
+the json hub — the same file the desktop window hosts. Both cart entry points
+start it: `cart.lua` in-process (so `radapter cart.lua can0` is the whole stack;
+`no-webui=1` leaves the page out) and `webgui.lua` standalone from another
+process or host. The old `web/src` pureqml tree is retired and nothing serves it
+any more.
 
 ## Target layout
 
@@ -62,8 +66,8 @@ ui/                         shared QML sources, compiled by BOTH platforms
   Widget/ParamRow.qml  Slider.qml  NumField.qml  ParamHelp.qml  Chart.qml  Button.qml
 qml/                        desktop shells (thin)
   TunerWindow.qml           ApplicationWindow + shared TunerPanel{view: …}
-web/                        browser shell (thin)
-  webgui.lua                QmlPage over ui/ + the json hub
+mods/webui.lua              browser host: QmlPage over ui/ + the json hub,
+                            started by cart.lua (or by webgui.lua, standalone)
 ```
 
 The view contract — what a shared panel may touch — is a flat property set:
@@ -124,9 +128,11 @@ The engine side has three pieces:
    done — the GuiModel feeds the panel key for key (`model.send` for commands);
    the shell keeps the wheel selector, the source line, the language tumbler and
    the serial bench's auxiliary chart
-3. ~~browser: `webgui.lua` serves the panel through `QmlPage`~~ done — radapter's
+3. ~~browser: the shared panel is served through `QmlPage`~~ done — radapter's
    `__qc.bridge` binds the json hub view to the component, the chrome strings are
-   pushed from `qml/Tr/Tr.qml` (`mods/ui_strings.lua`); `web/src` is gone
+   pushed from `qml/Tr/Tr.qml` (`mods/ui_strings.lua`); `web/src` is gone. The
+   host lives in `mods/webui.lua` so `cart.lua` starts it in-process
+   (`no-webui=1` opts out) and `webgui.lua` remains the standalone launcher.
 4. `DiagPanel`, then `TeleopPanel` (DOM keyboard events vs Qt `keyDown` stay in
    the shells), then `NavPanel` (canvas + file dialogs, the shells keep the I/O)
 5. ~~packaging: ship `ui/` next to `qml/` in the gui DEB~~ done

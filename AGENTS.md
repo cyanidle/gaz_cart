@@ -40,7 +40,14 @@ tree dirty — every coherent step lands in a commit before you move on:
   owns the wheel geometry alone (`WHEEL_RADIUS` 0.34 m, top speed `MAX_LIN_SPD`
   0.5 m/s): the twist sources are normalized, the cart turns them into per-wheel
   rad/s right before commanding a module and scales the angle topic back into
-  metres for odometry.
+  metres for odometry. It also **serves the browser GUI itself** (see
+  `mods/webui.lua`): `radapter cart.lua can0` is the whole stack, page included;
+  `no-webui=1` leaves the page out (one already served by `webgui.lua`, or a
+  bring-up that wants no extra listeners).
+- `mods/webui.lua` — the browser GUI host: serves the shared `ui/Panel/TunerPanel.qml`
+  as a page through radapter's `QmlPage`, runs the json hub the pages connect to,
+  and bridges both to the cart's own two websockets (loopback when started from
+  `cart.lua`, a remote URL when `webgui.lua` runs elsewhere).
 - `mods/odometry.lua` — diff-drive odometry from per-wheel linear velocity.
 - `mods/config_defs.lua` — single source of truth for runtime-tunable config values,
   shared by `cart.lua` and the tuner. **Keep the `id`s in sync with the
@@ -106,9 +113,9 @@ tree dirty — every coherent step lands in a commit before you move on:
   NumField, Button, Chart, ParamRow, ParamHelp) and `Panel/TunerPanel.qml`, the
   tuner view. They are plain Qt Quick files: the desktop `qml/Tuner.qml` is now
   a thin shell (wheel selector, source line, language tumbler, the serial bench's
-  aux chart) hosting the shared panel over the GuiModel, and `webgui.lua` serves
-  the very same panel as a browser page through radapter's `QmlPage` + hub
-  bridge. See `docs/qml-web.md` for the dialect both accept (anchors to `parent`
+  aux chart) hosting the shared panel over the GuiModel, and `cart.lua` (through
+  `mods/webui.lua`) serves the very same panel as a browser page through
+  radapter's `QmlPage` + hub bridge. See `docs/qml-web.md` for the dialect both accept (anchors to `parent`
   or a sibling id, Row/Column, Repeater/ListModel, Canvas paint, lazy bindings;
   no object literals inside a binding, no Qt Quick Controls in a shared file,
   and **every value ends with `;`** — the engine rejects an unterminated one).

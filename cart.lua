@@ -6,8 +6,14 @@
 --
 --  It also opens the control websocket (WS_PORT, teleop) and the service
 --  websocket (SERVICE_PORT) that gui.lua's tuner — running on another host —
---  uses to tune each module's runtime config live.
+--  uses to tune each module's runtime config live, and serves the browser GUI
+--  (WEBUI_HTTP_PORT — the shared ui/Panel/TunerPanel.qml) from this process, so
+--  `radapter cart.lua can0` is the whole stack, page included. Pass
+--  `no-webui=1` to leave the page out: one already served by webgui.lua, or a
+--  bring-up that wants no listeners beyond the cart's own.
 --
+--      radapter cart.lua can0 no-webui=1
+
 --  Four sources may drive the cart: the nav planner, the GUI keyboard teleop,
 --  the Universal RC Joystick (JOYSTICK) and the optional ROS bridge. mods/
 --  drive_mux.lua lets exactly one of them own the wheels, and the joystick's
@@ -26,10 +32,18 @@ local socket     = require "socket"
 
 local CAN_DEVICE    = args[1] or "can0"   -- socketcan interface the modules sit on
 local ROS_PLUGIN_DIR = args[2]  -- optional: dir with radapter_ros; enables ROS cmd_vel
+local no_webui      = get_arg("no-webui", "0") -- ("1": do not serve the browser page)
+assert(no_webui == "0" or no_webui == "1",
+    ("no-webui expects 1 or 0, got '%s'"):format(tostring(no_webui)))
+local NO_WEBUI      = no_webui == "1"
+check_args { ["no-webui"] = true }
 local SIM           = os.getenv("GAZ_SIM") == "1" -- sim robot + sim lidar instead of real hardware
 local NODE_ID       = 100       -- this Pi's Cyphal node id
 local WS_PORT       = 6080     -- control websocket: teleop and the cart state (gui.lua)
 local SERVICE_PORT  = 6081     -- diagnostic/control websocket (nodes/service.lua)
+local WEBUI_HTTP_PORT = 8080   -- browser GUI page (mods/webui.lua), same process
+local WEBUI_GUI_PORT  = 6082   -- json hub the browser pages connect to
+local WEBUI_WHEEL   = "fl"     -- wheel the page's tuner starts on
 local SEND_DEFAULTS = false    -- push config_defs defaults to every module at boot
 local TELEOP_MODE   = "auto"   -- "auto": joystick when it reports, else the GUI keyboard
 local TRACK_WIDTH   = 0.44     -- distance between left and right wheels, m
@@ -628,6 +642,27 @@ for w in pairs(WHEELS) do
         log.info("command reply: {} code {}", w, code)
         service_ws { command = { wheel = w, code = math.floor(code), ok = code > 0 } }
     end)
+end
+
+-- ---- Browser GUI -------------------------------------------------------------
+-- The page is the shared ui/Panel/TunerPanel.qml — the very file the desktop
+-- tuner window hosts. mods/webui.lua serves it and bridges it to the two
+-- websockets above over loopback, so one command on the Pi is the whole stack
+-- and the page takes exactly the path a remote one does. webgui.lua is the
+-- standalone entry point over the same module; no-webui=1 leaves it out.
+
+if NO_WEBUI then
+    log.info("web GUI: off (no-webui=1)")
+else
+    local webui = require "mods.webui"
+    webui.start {
+        service = "ws://127.0.0.1:" .. SERVICE_PORT,
+        control = "ws://127.0.0.1:" .. WS_PORT,
+        http = WEBUI_HTTP_PORT,
+        gui = WEBUI_GUI_PORT,
+        wheel = WEBUI_WHEEL,
+    }
+    log.info("web GUI: http://<this host>:{} (no-webui=1 turns it off)", WEBUI_HTTP_PORT)
 end
 
 log.info("cart up: node {} on {}, ws on :{} (service :{})", NODE_ID, CAN_DEVICE, WS_PORT, SERVICE_PORT)
