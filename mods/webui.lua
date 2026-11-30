@@ -232,6 +232,34 @@ function M.start(opts)
         log.info("webgui: language {}", i18n.lang)
     end
 
+    -- ---- Detached panels ----------------------------------------------------
+    -- A panel the operator sent to its own page: the page opens `?panel=<tab>`,
+    -- and every connected page (the one that opened it included) learns from
+    -- this state which tab keeps a placeholder. The choice belongs to the GUI, so
+    -- it lives here rather than on the cart.
+    local PANELS = { tuner = true, teleop = true, nav = true, diagwin = true }
+    local detached = {}
+
+    local function push_detached()
+        for panel in pairs(PANELS) do
+            local out = {}
+            out[panel .. "_detached"] = detached[panel] == true
+            hub(out)
+        end
+    end
+
+    ---@param panel string
+    ---@param value boolean
+    local function set_detached(panel, value)
+        if not PANELS[panel] then
+            log.warn("webgui: unknown panel '{}' to detach", panel)
+            return
+        end
+        detached[panel] = value
+        push_detached()
+        log.info("webgui: {} {}", panel, value and "detached" or "attached")
+    end
+
     -- ---- Control channel (teleop + nav) -------------------------------------
 
     local control = WebsocketClient { url = opts.control, protocol = "msgpack" }
@@ -293,6 +321,14 @@ function M.start(opts)
             take_lang(tostring(m.lang))
             return
         end
+        if m.detach then
+            set_detached(tostring(m.detach), true)
+            return
+        end
+        if m.attach then
+            set_detached(tostring(m.attach), false)
+            return
+        end
         if m.teleop then
             control { teleop = m.teleop }
             return
@@ -341,6 +377,7 @@ function M.start(opts)
         local event = json_decode(tostring(ev))
         if event.connected then
             push_strings()
+            push_detached()
             tuner:_push_initial()
             hub { diagwin = { raise = tuner.diag_raise } }
             if tuner.diag_view then tuner:_push_diagnostics() end

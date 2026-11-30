@@ -77,12 +77,12 @@ local TEXT = {
         ru = "калибровка отклонена: мост остановлен по аварии",
     },
     status_cmd_reset = {
-        en = "driver reset: bridge re-armed",
-        ru = "сброс драйвера: мост перезапущен",
+        en = "reset: bridge re-armed",
+        ru = "сброс: мост перезапущен",
     },
     status_cmd_reset_failed = {
-        en = "driver reset failed",
-        ru = "сброс драйвера не удался",
+        en = "reset failed: the bridge did not re-arm",
+        ru = "сброс не удался: мост не перезапустился",
     },
     status_console_serial = {
         en = "the console is a serial feature",

@@ -41,9 +41,10 @@
 --                    one the operator closed comes back
 --  Messages it sends are the tuner's own: { line = "K"|"W"|"W1" } (serial),
 --  { record = "start", path = … } / { record = "stop" } on either transport,
---  { calibrate = true } / { driver_reset = true } — the module commands, which
---  every transport carries (serial letters A/Z, the CAN command topic) — and
---  the tuner window's { open = "diag" } — the button that opens it.
+--  { calibrate = true } — the module command, which every transport carries
+--  (serial letter A, the CAN command topic) — { zero = true }, the stop: both
+--  set-points to zero plus the module's reset command — and the tuner window's
+--  { open = "diag" }, the button that opens it.
 -- =============================================================================
 
 local config_defs = require "mods.config_defs"
@@ -503,11 +504,13 @@ function Tuner:_on_view(msg)
     elseif msg.calibrate then
         self:_status(i18n.text("status_calibrating"), CALIBRATING_HOLD_S)
         self:_send_module_command(config_defs.MODULE_CMD_CALIBRATE)
-    elseif msg.driver_reset then
-        self:_send_module_command(config_defs.MODULE_CMD_RESET)
     elseif msg.zero then
+        -- One stop for the whole drive, and one that clears a latched fault:
+        -- the module's reset command zeroes both set-points and pulses the
+        -- bridge, so a separate driver-reset button had nothing of its own.
         self:_send_target(0.0)
         self:_send_voltage(0.0)
+        self:_send_module_command(config_defs.MODULE_CMD_RESET)
     elseif msg.readback then
         self:_read_back()
     elseif msg.park then

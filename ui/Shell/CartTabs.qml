@@ -29,6 +29,19 @@ Item {
     property var tr;
     property int current: 0;
 
+    /// Which panel this shell shows, and nothing else: the host mounts a shell
+    /// with `panel = "nav"` as the *detached* view of that panel (a window on the
+    /// desktop, `?panel=nav` in the browser). Empty is the tabbed shell.
+    property string panel: "";
+    readonly property bool single: shell.panel !== "";
+
+    /// A detached panel's own page cannot open or close anything by itself: the
+    /// host provides these (a window is declarative on the desktop, the browser
+    /// needs a tab). Unset means "the host decides" — the desktop's windows
+    /// follow `<tab>_detached` in the model.
+    property var openPage;
+    property var closePage;
+
     /// Literals the panel bindings fall back to: the dialect cannot carry an
     /// array literal (or `undefined`) in a binding, only in a declaration.
     property var noList: [];
@@ -59,6 +72,47 @@ Item {
         return false;
     }
 
+    /// The model key a tab's state arrives under (the diagnostics namespace is
+    /// `diagwin`, everything else is named after its tab).
+    function prefixOf(index) {
+        return index === 0 ? "tuner" : (index === 1 ? "teleop" : (index === 2 ? "nav" : "diagwin"));
+    }
+
+    /// Is this tab the one on screen? A host that mounted the shell for one
+    /// panel (`panel = "nav"`) shows exactly that one and no tab bar.
+    function tabUp(index) {
+        if (shell.single) return shell.panel === shell.prefixOf(index);
+        return shell.current === index;
+    }
+
+    /// The panel of this tab lives in its own window/page right now.
+    function tabDetached(index) {
+        var key = shell.prefixOf(index) + "_detached";
+        return !!(shell.model && shell.model[key] === true);
+    }
+
+    /// Send this tab to its own window (the desktop opens a QML window, the
+    /// browser a page — the host says which by providing `openPage`), or bring
+    /// it back into the tab bar, which also closes the view it left there: the
+    /// page that opened a browser tab closes it, a detached page closes itself.
+    /// Nothing is closed behind the model's back — a view that went away on its
+    /// own would take its place in the tab bar with it.
+    function setDetached(index, detached) {
+        var tab = shell.prefixOf(index);
+        var out = {};
+        out[detached ? "detach" : "attach"] = tab;
+        shell.model.send(out);
+        if (detached && shell.openPage) shell.openPage(tab);
+        if (!detached && shell.closePage) shell.closePage(tab);
+    }
+
+    function panelIndex() {
+        for (var i = 0; i < 4; i++) {
+            if (shell.prefixOf(i) === shell.panel) return i;
+        }
+        return 0;
+    }
+
     /// The diagnostics tab is the tuner's second window on the desktop: its
     /// Диагностика button raises a counter, and past the value the shell joined
     /// at that is the switch to the tab. "Nothing arrived yet" is -1, not 0 —
@@ -80,6 +134,7 @@ Item {
 
     Row {
         id: tabBar;
+        objectName: "tabBar";
         anchors.top: shell.top;
         anchors.left: shell.left;
         anchors.right: langRow.left;
@@ -89,9 +144,18 @@ Item {
         height: 28;
         spacing: 6;
 
+        /// A detached view shows its panel alone, with the way back.
+        Button {
+            objectName: "returnBtn";
+            text: shell.tr.t("win_attach");
+            visible: shell.single;
+            onClicked: { shell.setDetached(shell.panelIndex(), false) }
+        }
+
         Button {
             objectName: "tabTuner";
             text: shell.tr.t("tab_tuner");
+            visible: !shell.single;
             selected: shell.current === 0;
             onClicked: { shell.current = 0 }
         }
@@ -99,6 +163,7 @@ Item {
         Button {
             objectName: "tabTeleop";
             text: shell.tr.t("tab_teleop");
+            visible: !shell.single;
             selected: shell.current === 1;
             onClicked: { shell.current = 1 }
         }
@@ -106,6 +171,7 @@ Item {
         Button {
             objectName: "tabNav";
             text: shell.tr.t("tab_nav");
+            visible: !shell.single;
             selected: shell.current === 2;
             onClicked: { shell.current = 2 }
         }
@@ -113,8 +179,50 @@ Item {
         Button {
             objectName: "tabDiag";
             text: shell.tr.t("tab_diag");
+            visible: !shell.single;
             selected: shell.current === 3;
             onClicked: { shell.current = 3 }
+        }
+
+        /// The tab on screen goes to its own window — or comes back, while it is
+        /// away (the tab keeps a placeholder that says so).
+        Button {
+            objectName: "detachBtn";
+            text: shell.tabDetached(shell.current)
+                ? shell.tr.t("win_attach") : shell.tr.t("win_detach");
+            visible: !shell.single;
+            onClicked: { shell.setDetached(shell.current, !shell.tabDetached(shell.current)) }
+        }
+    }
+
+    /// The placeholder a detached tab leaves behind: the panel is in its own
+    /// window, and one press brings it back.
+    Item {
+        id: placeholder;
+        objectName: "detachPlaceholder";
+        anchors.top: tabBar.bottom;
+        anchors.bottom: shell.bottom;
+        anchors.left: shell.left;
+        anchors.right: shell.right;
+        anchors.topMargin: 8;
+        visible: !shell.single && shell.tabDetached(shell.current);
+
+        Column {
+            anchors.centerIn: parent;
+            spacing: 10;
+
+            Text {
+                objectName: "detachHint";
+                text: shell.tr.t("win_detached");
+                color: "#555555";
+                font.pixelSize: 13;
+            }
+
+            Button {
+                objectName: "attachBtn";
+                text: shell.tr.t("win_attach");
+                onClicked: { shell.setDetached(shell.current, false) }
+            }
         }
     }
 
@@ -142,7 +250,7 @@ Item {
         anchors.left: shell.left;
         anchors.right: shell.right;
         anchors.topMargin: 8;
-        visible: shell.current === 0;
+        visible: shell.tabUp(0) && !shell.tabDetached(0);
 
         Row {
             id: tuneHead;
@@ -231,7 +339,7 @@ Item {
         anchors.left: shell.left;
         anchors.right: shell.right;
         anchors.topMargin: 8;
-        visible: shell.current === 1;
+        visible: shell.tabUp(1) && !shell.tabDetached(1);
 
         TeleopPanel {
             objectName: "teleopPanel";
@@ -257,7 +365,7 @@ Item {
         anchors.left: shell.left;
         anchors.right: shell.right;
         anchors.topMargin: 8;
-        visible: shell.current === 2;
+        visible: shell.tabUp(2) && !shell.tabDetached(2);
 
         NavPanel {
             objectName: "navPanel";
@@ -286,7 +394,7 @@ Item {
         anchors.left: shell.left;
         anchors.right: shell.right;
         anchors.topMargin: 8;
-        visible: shell.current === 3;
+        visible: shell.tabUp(3) && !shell.tabDetached(3);
         tr: shell.tr;
         send: function(msg) { shell.sendTo("diagwin", msg) };
         status: shell.model && shell.model.diagwin_status ? shell.model.diagwin_status : "";

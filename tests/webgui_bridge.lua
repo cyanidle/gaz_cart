@@ -183,6 +183,15 @@ local function find_push(ns, field)
     return nil
 end
 
+---A push at the root of the model (the chrome language, a panel's detached
+---state): the namespace finders look one level down.
+local function find_root(key)
+    for i = #pushes, 1, -1 do
+        if pushes[i][key] ~= nil then return pushes[i] end
+    end
+    return nil
+end
+
 local function find_param(list, id)
     for _, param in ipairs(list) do
         if param.id == id then return param end
@@ -205,7 +214,7 @@ local checks = {
     readback = true, wheel_target = true, calibrate = true,
     diag_window = true, lang = true, second_browser = true,
     teleop = true, costmap = true, nav_roundtrip = true,
-    map_load = true, map_dump = true, tele_lang = true,
+    map_load = true, map_dump = true, tele_lang = true, detach = true,
 }
 
 local function pass(name)
@@ -248,6 +257,14 @@ after(200, function()
     end
     assert(page_response.body:find('href="/theme.css"', 1, true),
         "the page links its stylesheet")
+    assert(page_response.body:find('page.set("openPage"', 1, true)
+        and page_response.body:find('page.set("closePage"', 1, true),
+        "the page can open and close a detached panel's own page")
+    -- `?panel=nav` is a detached panel's page: the same shell, that one panel
+    local detached_page = http:Get("/?panel=nav"):await()
+    assert(detached_page.status == 200, "panel page status: " .. tostring(detached_page.status))
+    assert(detached_page.body:find('page.set("panel", "nav");', 1, true),
+        "the panel page mounts the shell for one panel: " .. tostring(detached_page.body))
     local theme = http:Get("/theme.css"):await()
     assert(theme.status == 200 and tostring(theme.body):find(".qc-c-Button", 1, true),
         "the theme is served: " .. tostring(theme.status))
@@ -494,4 +511,21 @@ after(200, function()
             "the language choice must not reach the cart")
     end
     pass("tele_lang")
+
+    -- a panel sent to its own page: the shell asks, every page learns where the
+    -- panel is (its tab keeps a placeholder), and «Вернуть» takes it back. The
+    -- choice is the GUI's and never rides to the cart.
+    browser { detach = "nav" }
+    wait_for("the detached panel", function()
+        local found = find_root("nav_detached")
+        return found and found.nav_detached == true and found
+    end)
+    local control_before = #control_received
+    browser { attach = "nav" }
+    wait_for("the panel back in its tab", function()
+        local found = find_root("nav_detached")
+        return found and found.nav_detached == false and found
+    end)
+    assert(#control_received == control_before, "a detach must not reach the cart")
+    pass("detach")
 end)

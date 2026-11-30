@@ -124,8 +124,7 @@ html, body {
     border-color: #1d4ed8 !important;
 }
 
-.qc-c-Button[data-qc-name="resetBtn"] .qc-Text,
-.qc-c-Button[data-qc-name="driverResetBtn"] .qc-Text {
+.qc-c-Button[data-qc-name="resetBtn"] .qc-Text {
     color: #b42318 !important;
 }
 

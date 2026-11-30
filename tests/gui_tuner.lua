@@ -150,7 +150,9 @@ assert(text_of("paramlabel_pid_kp") == "Kp скорости", "the parameter nam
 
 -- ---- the joystick stop organ is reported ------------------------------------
 stop_engaged = true
-qt:click_item("resetBtn") -- any command makes the fake cart publish a snapshot
+local vc = qt:center("voltSlider")
+qt:press(vc[1], vc[2])
+qt:release(vc[1], vc[2]) -- any wheel command makes the fake cart publish a snapshot
 qt:wait(400)
 local stopped_text = tostring(qt:prop("telemetryLabel", "text"))
 assert(stopped_text:find("орган останова"),
@@ -208,11 +210,18 @@ assert(distinct == 6, "the parameter rows share one help text")
 if SHOTS then qt:screenshot(SHOTS .. "/gui_tuner_help.png") end
 
 -- ---- drive controls ----------------------------------------------------------
+-- One stop: zero both set-points and carry the module's reset command, which is
+-- what clears a latched driver fault (there is no separate button for it).
 local mark = #received
 qt:click_item("resetBtn")
 qt:wait(300)
 assert(find_action("wheel", "wheel", "fl"), "Reset did not zero the wheel")
 assert(find_action("direct"), "Reset did not zero the direct voltage")
+local stop_cmd = last_action_since(mark, "command")
+assert(stop_cmd, "Reset did not send the module's reset command")
+assert(stop_cmd.code == config_defs.MODULE_CMD_RESET and stop_cmd.wheel == "fl",
+    "the reset command carries the wheel and the code: " .. json_encode(stop_cmd))
+assert(not qt:find("driverResetBtn"), "the driver reset is a second stop button")
 
 mark = #received
 local tc = qt:center("tgtSlider")
@@ -332,14 +341,14 @@ assert(tostring(qt:prop("telemetryLabel", "text")):find("калибровка в
     "the calibration verdict did not reach the status bar: "
         .. tostring(qt:prop("telemetryLabel", "text")))
 mark = #received
-qt:click_item("driverResetBtn")
+qt:click_item("resetBtn")
 qt:wait(300)
 local reset_cmd = last_action_since(mark, "command")
-assert(reset_cmd, "the driver-reset button sent no module command")
+assert(reset_cmd, "the reset button sent no module command")
 assert(reset_cmd.code == config_defs.MODULE_CMD_RESET and reset_cmd.wheel == "fr",
-    "the driver-reset command carries the wheel and the code: " .. json_encode(reset_cmd))
+    "the reset command carries the wheel and the code: " .. json_encode(reset_cmd))
 assert(tostring(qt:prop("telemetryLabel", "text")):find("мост перезапущен"),
-    "the driver-reset verdict did not reach the status bar: "
+    "the reset verdict did not reach the status bar: "
         .. tostring(qt:prop("telemetryLabel", "text")))
 
 -- ---- value read-back over CAN ------------------------------------------------

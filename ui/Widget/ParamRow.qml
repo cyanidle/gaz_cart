@@ -22,7 +22,22 @@ Item {
     property double lastSend: 0.0;
     height: 30;
 
-    onParamChanged: { row.sentValue = row.param.value }
+    /// The value the module reports (or echoes) for this parameter, bound by the
+    /// panel to the delegate's model role so a push reaches the handle on both
+    /// hosts. It is the only way in: a drag assigns the slider its own value and
+    /// would break a `value:` binding, so the echo is applied here instead — and
+    /// held back while the operator drags, because it trails the finger by a
+    /// round trip and would fight it.
+    property real echo: 0.0;
+
+    function syncValue() {
+        row.sentValue = row.echo;
+        paramSlider.value = row.echo;
+    }
+
+    onEchoChanged: { if (!paramSlider.pressed) row.syncValue() }
+    onParamChanged: { if (!paramSlider.pressed) row.sentValue = row.param.value }
+    Component.onCompleted: { if (!paramSlider.pressed) row.syncValue() }
 
     function decimalsOf(step) {
         var d = 0;
@@ -89,7 +104,10 @@ Item {
         min: row.param ? row.param.min : 0;
         max: row.param ? row.param.max : 1;
         step: row.param ? row.param.step : 0;
-        value: row.param ? row.param.value : 0;
+        // no `value` binding: a drag assigns the slider its own value, and an
+        // assignment would break the binding anyway — `syncValue` is the way
+        // the model reaches the handle, and it stands aside while pressed
+        value: 0;
         onMoved: {
             // live sends throttled to ~7 Hz; the release below sends the rest
             var now = Date.now();

@@ -111,6 +111,43 @@ assert(tostring(qt:prop("tabTuner", "text")) == "Tuning",
     "the chrome did not switch: " .. tostring(qt:prop("tabTuner", "text")))
 assert(tostring(qt:prop("tabNav", "text")) == "Map", "the map tab did not re-label")
 
+-- ---- a tab in its own window -------------------------------------------------
+-- The shell asks the host to detach the tab it is on and follows `<tab>_detached`
+-- back: the window comes up on the answer, the tab keeps a placeholder, and
+-- «Вернуть» does the reverse.
+local before = #qt:visible_windows()
+qt:click_item("tabNav")
+qt:wait(150)
+qt:click_item("detachBtn")
+local detach = wait_for("the detach request", function()
+    for i = #sent, 1, -1 do
+        if type(sent[i]) == "table" and sent[i].detach ~= nil then return sent[i] end
+    end
+    return nil
+end)
+assert(detach.detach == "nav", "the detach button asked for: " .. tostring(detach.detach))
+view { nav_detached = true }
+qt:wait(500)
+assert(qt:prop("detachPlaceholder", "visible") == true,
+    "the tab still shows its panel while the window has it")
+assert(qt:prop("navTab", "visible") == false, "the panel stayed in the tab bar too")
+assert(#qt:visible_windows() == before + 1,
+    ("no window came up (%d visible windows)"):format(#qt:visible_windows()))
+qt:click_item("attachBtn")
+local attach = wait_for("the attach request", function()
+    for i = #sent, 1, -1 do
+        if type(sent[i]) == "table" and sent[i].attach ~= nil then return sent[i] end
+    end
+    return nil
+end)
+assert(attach.attach == "nav", "«Вернуть» asked for: " .. tostring(attach.attach))
+view { nav_detached = false }
+qt:wait(500)
+assert(qt:prop("navTab", "visible") == true, "the panel did not come back to its tab")
+assert(qt:prop("detachPlaceholder", "visible") == false, "the placeholder stayed up")
+assert(#qt:visible_windows() == before,
+    ("the window stayed open (%d visible windows)"):format(#qt:visible_windows()))
+
 log.info("gui_main: ok ({} message(s) sent by the window)", #sent)
 local shots = os.getenv("MAIN_SHOT_DIR")
 if shots then qt:screenshot(shots .. "/gui_main.png") end

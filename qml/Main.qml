@@ -1,12 +1,17 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Window
 import "Tr"
 import "../ui/Shell"
 
 // The cart GUI: one window, four tabs — the tuner, teleop, the map and the
 // diagnostics — over the very shell the browser page mounts
-// (ui/Shell/CartTabs.qml). gui.lua opens this and nothing else; a panel that
-// the operator wants apart comes back as a second window (see CartTabs).
+// (ui/Shell/CartTabs.qml). gui.lua opens this and nothing else.
+//
+// A tab sent «Отдельно» gets its own window here: the same shell mounted for
+// that one panel (`panel = "<tab>"`), which is exactly what the browser page does
+// with `?panel=<tab>`. Both follow `<tab>_detached` in the model, so the tab bar
+// and the window agree about where a panel is.
 //
 // The GuiModel is the model: gui.lua flattens each cart namespace into the flat
 // `<tab>_<key>` keys the shell binds (`nav_position`, `tuner_params`, …), which
@@ -30,5 +35,73 @@ ApplicationWindow {
         anchors.fill: parent
         model: radapter.model
         tr: Tr
+    }
+
+    Window {
+        objectName: "tunerWindow"
+        title: Tr.t("tab_tuner")
+        visible: radapter.model.tuner_detached === true
+        width: 1000
+        height: 800
+        color: "#f0f0f0"
+
+        CartTabs {
+            objectName: "tunerWindowTabs"
+            anchors.fill: parent
+            model: radapter.model
+            tr: Tr
+            panel: "tuner"
+        }
+    }
+
+    Window {
+        objectName: "teleopWindow"
+        title: Tr.t("tab_teleop")
+        visible: radapter.model.teleop_detached === true
+        width: 1000
+        height: 800
+        color: "#f0f0f0"
+
+        CartTabs {
+            objectName: "teleopWindowTabs"
+            anchors.fill: parent
+            model: radapter.model
+            tr: Tr
+            panel: "teleop"
+        }
+    }
+
+    Window {
+        objectName: "navWindow"
+        title: Tr.t("tab_nav")
+        visible: radapter.model.nav_detached === true
+        width: 1000
+        height: 800
+        color: "#f0f0f0"
+
+        CartTabs {
+            objectName: "navWindowTabs"
+            anchors.fill: parent
+            model: radapter.model
+            tr: Tr
+            panel: "nav"
+        }
+    }
+
+    Window {
+        objectName: "diagWindow"
+        title: Tr.t("tab_diag")
+        visible: radapter.model.diagwin_detached === true
+        width: 1000
+        height: 640
+        color: "#f0f0f0"
+
+        CartTabs {
+            objectName: "diagWindowTabs"
+            anchors.fill: parent
+            model: radapter.model
+            tr: Tr
+            panel: "diagwin"
+        }
     }
 }

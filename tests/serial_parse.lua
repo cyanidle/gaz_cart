@@ -81,10 +81,10 @@ assert(last_status() and last_status():find("калибровка отклоне
     "a refused calibration must say so: " .. tostring(last_status()))
 tuner:_on_serial_line("Z=1")
 assert(last_status() and last_status():find("мост перезапущен"),
-    "an accepted driver reset must say so: " .. tostring(last_status()))
+    "an accepted reset must say so: " .. tostring(last_status()))
 tuner:_on_serial_line("Z=0")
-assert(last_status() and last_status():find("сброс драйвера не удался"),
-    "a failed driver reset must say so: " .. tostring(last_status()))
+assert(last_status() and last_status():find("мост не перезапустился"),
+    "a failed reset must say so: " .. tostring(last_status()))
 
 -- ---- a verdict survives the telemetry that follows it -------------------------
 tuner:_on_serial_line("Z=1")

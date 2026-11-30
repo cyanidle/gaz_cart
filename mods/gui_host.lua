@@ -47,10 +47,42 @@ function M.new(opts)
         tag = opts.debug_tag or "gui",
         nav_io = nil,
         pending_map_dump = nil,
+        detached = {},
     }, GuiHost)
     pipe(self.view, function(msg) self:_take(msg) end)
     pipe(self.client, function(msg) self:_telemetry(msg) end)
+    self:push_detached()
     return self
+end
+
+---The prefixes the shell knows a tab by (the diagnostics namespace is `diagwin`,
+---every other tab is named after itself).
+local PANELS = { tuner = true, teleop = true, nav = true, diagwin = true }
+
+---Tell the shell where each panel lives: in its tab, or in a window of its own
+---(a tab that is away keeps a placeholder). The state is this host's — a detach
+---is a choice about *this* operator's screen, not about the cart.
+function GuiHost:push_detached()
+    for panel in pairs(PANELS) do
+        local key = panel .. "_detached"
+        local out = {}
+        out[key] = self.detached[panel] == true
+        self.view(out)
+    end
+end
+
+---@param panel string
+---@param detached boolean
+function GuiHost:set_detached(panel, detached)
+    if not PANELS[panel] then
+        log.warn("{}: unknown panel '{}' to detach", self.tag, tostring(panel))
+        return
+    end
+    self.detached[panel] = detached
+    local out = {}
+    out[panel .. "_detached"] = detached
+    self.view(out)
+    log.info("{}: {} {}", self.tag, panel, detached and "detached" or "attached")
 end
 
 ---One namespace as the shell's flat keys.
@@ -123,6 +155,14 @@ end
 function GuiHost:_take(msg)
     if msg.lang then
         self:take_lang(tostring(msg.lang))
+        return
+    end
+    if msg.detach then
+        self:set_detached(tostring(msg.detach), true)
+        return
+    end
+    if msg.attach then
+        self:set_detached(tostring(msg.attach), false)
         return
     end
     if msg.nav then

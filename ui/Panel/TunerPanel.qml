@@ -52,11 +52,30 @@ Item {
         id: paramModel;
     }
 
+    /// The parameter list arrives whole on every push, several times a second
+    /// while a slider is dragged. A row whose keys did not move is therefore
+    /// updated *in place*: rebuilding the delegates would destroy the slider
+    /// under the operator's finger (the drag dies with its mouse area), and the
+    /// recreated one would show the value the module echoed a round trip ago.
+    /// Only a different shape (count or ids) rebuilds the model.
     function syncParams() {
-        paramModel.clear();
         var rows = panel.params || [];
-        for (var i = 0; i < rows.length; i++)
-            paramModel.append(rows[i]);
+        var shape = paramModel.count === rows.length;
+        for (var i = 0; shape && i < rows.length; i++)
+            shape = paramModel.get(i).key === rows[i].key;
+        if (!shape) {
+            paramModel.clear();
+            for (var j = 0; j < rows.length; j++)
+                paramModel.append(rows[j]);
+            return;
+        }
+        for (var r = 0; r < rows.length; r++) {
+            var next = rows[r];
+            for (var key in next) {
+                if (paramModel.get(r)[key] !== next[key])
+                    paramModel.setProperty(r, key, next[key]);
+            }
+        }
     }
 
     /// One chart sample from the model's live `diag` push (wheel rad/s).
@@ -316,7 +335,11 @@ Item {
         spacing: 8;
 
         Button {
-            // Zeroes the drive sliders and both set-points; parameters stay.
+            // The stop: zeroes the drive sliders and both set-points and carries
+            // the module's reset command, which zeroes its own set-points and
+            // pulses the bridge — that is what clears a latched driver fault, so
+            // a separate driver-reset button had nothing of its own. Parameters
+            // stay.
             objectName: "resetBtn";
             text: panel.tr.t("tune_reset");
             onClicked: {
@@ -337,14 +360,6 @@ Item {
             objectName: "calibrateBtn";
             text: panel.tr.t("tune_calibrate");
             onClicked: { panel.send({ calibrate: true }) }
-        }
-
-        Button {
-            // Pulses the bridge to clear a latched gate-driver fault; the
-            // set-points stay zero, unlike the reset button above.
-            objectName: "driverResetBtn";
-            text: panel.tr.t("tune_driver_reset");
-            onClicked: { panel.send({ driver_reset: true }) }
         }
 
         Button {
@@ -384,6 +399,7 @@ Item {
                     fieldWidth: panel.rowFieldWidth;
                     unitWidth: panel.rowUnitWidth;
                     param: model;
+                    echo: model.value;
                 }
             }
         }
