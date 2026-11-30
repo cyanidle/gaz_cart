@@ -10,7 +10,7 @@ ApplicationWindow {
     title: Tr.t("window_nav")
     color: "#f0f0f0"
 
-    NavView {
+    Nav {
         anchors.fill: parent
         model: radapter.model.branch("nav")
     }

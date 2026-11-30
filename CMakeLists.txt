@@ -104,5 +104,11 @@ if(NOT CMAKE_CROSSCOMPILING AND TARGET radapter)
             COMMAND ${CMAKE_COMMAND} -E env QT_QPA_PLATFORM=offscreen
                 $<TARGET_FILE:radapter> --gui ${CMAKE_CURRENT_SOURCE_DIR}/tests/gui_teleop.lua)
         set_tests_properties(gui_teleop PROPERTIES TIMEOUT 120)
+        # The shared nav panel in its desktop window: the costmap buffer reaches
+        # the map and the clicks become the nav node's commands.
+        add_test(NAME gui_nav
+            COMMAND ${CMAKE_COMMAND} -E env QT_QPA_PLATFORM=offscreen
+                $<TARGET_FILE:radapter> --gui ${CMAKE_CURRENT_SOURCE_DIR}/tests/gui_nav.lua)
+        set_tests_properties(gui_nav PROPERTIES TIMEOUT 120)
     endif()
 endif()

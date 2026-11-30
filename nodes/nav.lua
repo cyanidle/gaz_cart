@@ -1,8 +1,10 @@
 -- =============================================================================
---  Navigation node: costmap -> global/local planner pipeline + the NavView tab.
+--  Navigation node: costmap -> global/local planner pipeline + the nav panel
+--  (the shared ui/Panel/NavPanel.qml: the desktop window and the browser tab
+--  show the same file).
 --
 --  Talks to the GUI through cfg.model — a branch() worker namespaced under
---  "nav" (the NavView model branch key in Main.qml). In NavView:
+--  "nav" (the panel's model branch key). In the panel:
 --    left click  — set the planner target
 --    left drag   — set the planner target and heading
 --    shift+click — manually reposition the robot/map pose

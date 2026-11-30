@@ -49,6 +49,11 @@ after(300, function()
     -- (a bare call is a ReferenceError, which is how the web slider froze)
     assert(js.body:find('root["clampToStep"]', 1, true),
         "ui/Widget/Slider.qml reaches its own methods through the root")
+    -- a `{ … }` property initializer is a body with its own return; wrapping it
+    -- as a value is a SyntaxError, and one bad binding empties the whole page
+    assert(not js.body:find("return ({var", 1, true)
+        and not js.body:find("return ({ var", 1, true),
+        "no block binding is wrapped as a value (one SyntaxError blanks the page)")
 
     local runtime = client:Get("/qmlcore/runtime.js"):await()
     assert(runtime.status == 200 and runtime.body:find("anchorBox", 1, true),

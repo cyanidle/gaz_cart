@@ -77,13 +77,14 @@ end
 local qml_files = {
     "qml/LangSwitch.qml", "qml/ParamHelp.qml", "qml/Tuner.qml", "qml/TunerWindow.qml",
     "qml/Diag.qml", "qml/DiagWindow.qml",
-    "qml/NavView.qml", "qml/NavWindow.qml", "qml/Teleop.qml", "qml/TeleopWindow.qml",
+    "qml/Nav.qml", "qml/NavWindow.qml", "qml/Teleop.qml", "qml/TeleopWindow.qml",
 }
 
 -- the shared UI the desktop windows and the browser page both load; the shell
 -- is the browser page's tab bar
 local shared_files = {
     "ui/Panel/TunerPanel.qml", "ui/Panel/DiagPanel.qml", "ui/Panel/TeleopPanel.qml",
+    "ui/Panel/NavPanel.qml",
     "ui/Shell/CartTabs.qml",
     "ui/Widget/ParamRow.qml", "ui/Widget/ParamHelp.qml", "ui/Widget/Slider.qml",
     "ui/Widget/NumField.qml", "ui/Widget/Chart.qml", "ui/Widget/Button.qml",
@@ -93,17 +94,19 @@ local shared_files = {
 
 local usage = {}
 local requested = 0
-for _, name in ipairs(qml_files) do
+-- both the desktop shells and the shared tree ask for the keys; a shared file
+-- reaches the lookup through its own `tr` property (`panel.tr.t(…)`)
+local function count_calls(name)
     local text = read(REPO .. "/" .. name)
-    for key in text:gmatch('Tr%.t%("([%w_]+)"') do
+    for key in text:gmatch('[Tt]r%.t%("([%w_]+)"') do
         requested = requested + 1
-        assert(ru[key], ("%s asks for Tr.t(\"%s\") but qml/Tr/Tr.qml has no such key")
+        assert(ru[key], ("%s asks for t(\"%s\") but qml/Tr/Tr.qml has no such key")
             :format(name, key))
         usage[key] = true
     end
-    for key in text:gmatch('Tr%.tf%("([%w_]+)"') do
+    for key in text:gmatch('[Tt]r%.tf%("([%w_]+)"') do
         requested = requested + 1
-        assert(ru[key], ("%s asks for Tr.tf(\"%s\") but qml/Tr/Tr.qml has no such key")
+        assert(ru[key], ("%s asks for tf(\"%s\") but qml/Tr/Tr.qml has no such key")
             :format(name, key))
         usage[key] = true
     end
@@ -112,6 +115,8 @@ for _, name in ipairs(qml_files) do
         if ru[key] then usage[key] = true end
     end
 end
+for _, name in ipairs(qml_files) do count_calls(name) end
+for _, name in ipairs(shared_files) do count_calls(name) end
 assert(requested > 40, ("only %d Tr.t()/Tr.tf() call sites found"):format(requested))
 
 -- a key the shared files carry is used by a window of both platforms
