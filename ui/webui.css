@@ -93,7 +93,8 @@ html, body {
     color: #ffffff !important;
 }
 
-/* the chosen tab (Button.selected, a class the runtime sets like qc-pressed) */
+/* the chosen one of a set (Button.selected — the tuner's wheel selector; the
+   tabs carry it through ui/Widget/TabButton.qml) */
 
 .qc-c-Button.qc-selected .qc-Rectangle {
     background-color: #2f6feb !important;

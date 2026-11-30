@@ -6,8 +6,8 @@ import QtQuick;
 /// look, so the glyph never steals the label's click.
 ///
 /// `selected` and `pressed` are the runtime's `qc-selected`/`qc-pressed` hooks
-/// (ui/webui.css styles them on the page); on the desktop the rectangle shows
-/// the same states itself.
+/// (ui/webui.css styles them on the page); the rectangle and the two texts show
+/// the same states themselves, so a Qt Quick window looks like the page.
 Item {
     id: tab;
 
@@ -31,9 +31,9 @@ Item {
     Rectangle {
         anchors.fill: parent;
         radius: tab.radius;
-        color: tab.pressed ? "#1a5f96" : tab.color;
+        color: tab.pressed ? "#1a5f96" : (tab.selected ? "#2f6feb" : tab.color);
         border.width: 1;
-        border.color: "#c8ccd0";
+        border.color: tab.selected ? "#2f6feb" : "#c8ccd0";
     }
 
     Text {
@@ -41,7 +41,7 @@ Item {
         y: 5;
         width: tab.width - tab.glyphWidth - 12;
         text: tab.text;
-        color: tab.pressed ? "#ffffff" : tab.textColor;
+        color: tab.pressed || tab.selected ? "#ffffff" : tab.textColor;
         font.pixelSize: 12;
     }
 

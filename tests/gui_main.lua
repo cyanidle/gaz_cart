@@ -133,9 +133,9 @@ assert(qt:prop("detachPlaceholder", "visible") == true,
 assert(qt:prop("navTab", "visible") == false, "the panel stayed in the tab bar too")
 assert(#qt:visible_windows() == before + 1,
     ("no window came up (%d visible windows)"):format(#qt:visible_windows()))
--- the detached window's own shell must show the panel it was mounted for: the
--- tab that stayed behind is hidden, the window is not (an empty detached window
--- was exactly the bug: the panel was hidden by the very flag that announced it)
+-- the detached window's own shell shows the panel it was mounted for; the tab
+-- that stayed behind is hidden (a single-panel shell's panel is up even though
+-- `<tab>_detached` is what mounted it)
 assert(qt:prop("navWindowTabs", "panelUp") == true,
     "the detached window came up empty (its shell shows no panel)")
 assert(qt:prop("navTabSingle", "visible") == true,

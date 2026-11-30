@@ -29,8 +29,7 @@ Item {
     signal bringToFront()
     onRaiseLevelChanged: if (raiseLevel > 0) bringToFront()
 
-    // One method, passed by reference — a closure in a binding would be a fresh
-    // function on every re-evaluation (see ui/Shell/CartTabs.qml).
+    // One method passed by reference (see the rule in ui/Shell/CartTabs.qml).
     function sendModel(msg) { root.model.send(msg) }
 
     Component.onCompleted: {

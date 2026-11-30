@@ -198,9 +198,6 @@ return function(cfg)
                 local p = { position = position, odometry = m.odometry }
                 gp(p)
                 lp(p)
-                -- the panel draws the pose; the raw odometry and SLAM's own
-                -- status stay out of the GUI model — three copies of the same
-                -- pose at 36 Hz is most of the hub's traffic
                 cfg.model { position = position }
             end
             if m.scan then cfg.model { scan = m.scan } end

@@ -34,10 +34,9 @@ Item {
         return out
     }
 
-    // The panels' way back is one method passed by reference: a closure inside
-    // a binding is a fresh function object on every re-evaluation, and every
-    // model write re-evaluates it — which re-runs the whole panel tree behind it
-    // (see ui/Shell/CartTabs.qml).
+    // One method passed by reference — a closure in a binding is a fresh
+    // function object on every re-evaluation (see the rule in
+    // ui/Shell/CartTabs.qml).
     function sendModel(msg) { root.model.send(msg) }
 
     Component.onCompleted: {
