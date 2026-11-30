@@ -2,17 +2,17 @@
 
 Status: **landed for the tuner**. `ui/Panel/TunerPanel.qml` and its `ui/Widget/`
 sources are the file the desktop tuner window hosts *and* the page `cart.lua`
-serves itself (`mods/webui.lua`; `webgui.lua` is the standalone launcher over the
-same module) — one QML codebase, two thin shells. The remaining panels
-(diagnostics, teleop, nav) still have a desktop file each and no browser page;
-the mechanism they need is in place.
+serves itself (`mods/webui.lua`) — one QML codebase, two thin shells. The
+remaining panels (diagnostics, teleop, nav) still have a desktop file each and no
+browser page; the mechanism they need is in place.
 
 Verified both ways on this tree: `QT_QPA_PLATFORM=offscreen radapter --gui
 tests/gui_tuner.lua` drives the real window (service channel, wheel switch,
 hover help, typed values, module commands) and prints `gui_tuner: ok`; a fake
-cart stack + `webgui.lua` + headless Chrome screenshots the same panel with live
-parameters, values and the Russian status line, no console errors. `ctest` 35/35
-in the GUI build, 23/23 in a fresh `RADAPTER_GUI=OFF` configure.
+cart plus `mods/webui.lua` started the way `cart.lua` starts it, then headless
+Chrome screenshots the same served panel with live parameters, values and the
+Russian status line, no console errors. `ctest` 35/35 in the GUI build, 23/23 in
+a fresh `RADAPTER_GUI=OFF` configure.
 
 ## What the shared dialect is
 
@@ -49,11 +49,11 @@ Shared (`ui/`): `Widget/{Slider,NumField,Button,Chart,ParamRow,ParamHelp}.qml`,
 `Panel/TunerPanel.qml`.
 
 Browser: `mods/webui.lua` serves `ui/Panel/TunerPanel.qml` through `QmlPage` over
-the json hub — the same file the desktop window hosts. Both cart entry points
-start it: `cart.lua` in-process (so `radapter cart.lua can0` is the whole stack;
-`no-webui=1` leaves the page out) and `webgui.lua` standalone from another
-process or host. The old `web/src` pureqml tree is retired and nothing serves it
-any more.
+the json hub — the same file the desktop window hosts. `cart.lua` starts it
+in-process, so `radapter cart.lua can0` is the whole stack and `no-webui=1`
+leaves the page out; there is no standalone launcher, because a page without the
+cart binds to nothing. The old `web/src` pureqml tree is retired and nothing
+serves it any more.
 
 ## Target layout
 
@@ -67,7 +67,7 @@ ui/                         shared QML sources, compiled by BOTH platforms
 qml/                        desktop shells (thin)
   TunerWindow.qml           ApplicationWindow + shared TunerPanel{view: …}
 mods/webui.lua              browser host: QmlPage over ui/ + the json hub,
-                            started by cart.lua (or by webgui.lua, standalone)
+                            started by cart.lua (the only entry point)
 ```
 
 The view contract — what a shared panel may touch — is a flat property set:
@@ -131,8 +131,8 @@ The engine side has three pieces:
 3. ~~browser: the shared panel is served through `QmlPage`~~ done — radapter's
    `__qc.bridge` binds the json hub view to the component, the chrome strings are
    pushed from `qml/Tr/Tr.qml` (`mods/ui_strings.lua`); `web/src` is gone. The
-   host lives in `mods/webui.lua` so `cart.lua` starts it in-process
-   (`no-webui=1` opts out) and `webgui.lua` remains the standalone launcher.
+   host lives in `mods/webui.lua` and `cart.lua` starts it in-process
+   (`no-webui=1` opts out, `webui-host=` picks the bind address).
 4. `DiagPanel`, then `TeleopPanel` (DOM keyboard events vs Qt `keyDown` stay in
    the shells), then `NavPanel` (canvas + file dialogs, the shells keep the I/O)
 5. ~~packaging: ship `ui/` next to `qml/` in the gui DEB~~ done
@@ -143,5 +143,5 @@ The engine side has three pieces:
 * `qmlcore` polish: text metrics/implicit sizes for centered labels, images,
   `Timer`, the full control catalog, better diagnostics for a binding loop.
 * Bridge the GuiModel to a served page runtime (a page over the GuiModel without
-  a JSON hub) — not needed while `webgui.lua` owns the hub.
+  a JSON hub) — not needed while `mods/webui.lua` owns the hub.
 

@@ -192,7 +192,7 @@ function Tuner.new(opts)
     -- holds the module's own output (`K` counters, the loop-trace dump, EEPROM
     -- and boot lines) and the record controls, which a tuning session does not
     -- need on screen the whole time.
-    -- A table injects a foreign view (webgui.lua serves browsers instead of
+    -- A table injects a foreign view (mods/webui.lua serves browsers instead of
     -- opening a local window): pushes go through its call, and the embedder
     -- pipes the incoming messages itself.
     local custom_view = type(opts.view) == "table" and opts.view or nil
@@ -233,7 +233,7 @@ function Tuner.new(opts)
 end
 
 ---Hand a view the whole model state. The local window gets it once at
----construction; a browser (webgui.lua) gets it again on every (re)connect, so
+---construction; a browser (mods/webui.lua) gets it again on every (re)connect, so
 ---a page reload lands on the current parameters instead of the defaults.
 function Tuner:_push_initial()
     self.view {
@@ -312,7 +312,7 @@ end
 ---bring it to the front on every later press.
 function Tuner:open_diagnostics()
     if not self.diag_view then
-        -- a table diag_url is an injected foreign view (webgui.lua), which
+        -- a table diag_url is an injected foreign view (mods/webui.lua), which
         -- pipes the incoming messages itself; a string is a local window
         if type(self.diag_url) == "table" then
             self.diag_view = self.diag_url

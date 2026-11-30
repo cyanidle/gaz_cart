@@ -1,9 +1,9 @@
--- Browser-bridge proof of webgui.lua: the real script (loaded with dofile so
--- its argument parsing and worker wiring run for real) hosts the tuner AND the
--- teleop/nav control bridge for browsers, against a fake cart service channel
--- and a fake cart control channel both served in this process — no hardware,
--- no display, no actual browser. The "browser" is a json WebsocketClient
--- speaking the same messages the web UI sends.
+-- Browser-bridge proof of the web GUI host (mods/webui.lua, the module cart.lua
+-- starts): it hosts the tuner AND the teleop/nav control bridge for browsers,
+-- against a fake cart service channel and a fake cart control channel both
+-- served in this process — no hardware, no display, no actual browser. The
+-- "browser" is a json WebsocketClient speaking the same messages the web UI
+-- sends.
 --
 --     build/bin/radapter tests/webgui_bridge.lua
 --
@@ -153,22 +153,23 @@ local function find_control_teleop(field, value)
     return nil
 end
 
--- ---- the script under test ---------------------------------------------------
+-- ---- the host under test -----------------------------------------------------
 
--- webgui.lua parses the global `args` and resolves its page/table paths against
--- SCRIPT_DIR, so point both at the repo before loading it. `args` is already in
--- the split shape the engine hands to scripts.
-local saved_args, saved_dir = args, SCRIPT_DIR
-args = {
-    ("ws://127.0.0.1:%d"):format(SERVICE_PORT),
+-- The module cart.lua starts, called exactly as cart.lua calls it (its option
+-- table, its ports) against the fake cart above. `host` pins the page and the
+-- hub to loopback, which also exercises that option.
+local webui = require "mods.webui"
+local host = webui.start {
+    service = ("ws://127.0.0.1:%d"):format(SERVICE_PORT),
     control = ("ws://127.0.0.1:%d"):format(CONTROL_PORT),
-    gui = GUI_PORT,
     http = HTTP_PORT,
+    gui = GUI_PORT,
+    host = "127.0.0.1",
     wheel = "fl",
+    dir = REPO,
 }
-SCRIPT_DIR = REPO
-dofile(REPO .. "/webgui.lua")
-args, SCRIPT_DIR = saved_args, saved_dir
+assert(host.http_port == HTTP_PORT and host.gui_port == GUI_PORT, "webui: ports")
+assert(host.host == "127.0.0.1", "webui: host")
 
 -- ---- the browser -------------------------------------------------------------
 

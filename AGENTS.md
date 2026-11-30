@@ -41,13 +41,14 @@ tree dirty — every coherent step lands in a commit before you move on:
   0.5 m/s): the twist sources are normalized, the cart turns them into per-wheel
   rad/s right before commanding a module and scales the angle topic back into
   metres for odometry. It also **serves the browser GUI itself** (see
-  `mods/webui.lua`): `radapter cart.lua can0` is the whole stack, page included;
-  `no-webui=1` leaves the page out (one already served by `webgui.lua`, or a
-  bring-up that wants no extra listeners).
+  `mods/webui.lua`): `radapter cart.lua can0` is the whole stack, page included.
+  `webui-host=127.0.0.1` keeps the page and its json hub on the cart (they bind
+  every interface by default), and `no-webui=1` leaves the page out — a bring-up
+  that wants no extra listeners. That is the **only** web GUI entry point: the
+  page is useless without the cart it binds to.
 - `mods/webui.lua` — the browser GUI host: serves the shared `ui/Panel/TunerPanel.qml`
   as a page through radapter's `QmlPage`, runs the json hub the pages connect to,
-  and bridges both to the cart's own two websockets (loopback when started from
-  `cart.lua`, a remote URL when `webgui.lua` runs elsewhere).
+  and bridges both to the cart's own two websockets over loopback.
 - `mods/odometry.lua` — diff-drive odometry from per-wheel linear velocity.
 - `mods/config_defs.lua` — single source of truth for runtime-tunable config values,
   shared by `cart.lua` and the tuner. **Keep the `id`s in sync with the

@@ -4,14 +4,12 @@
 --  bridges it to cart.lua's websockets, so a client machine needs nothing but a
 --  browser: no radapter, no Qt, no install.
 --
---  Two front ends start this module, and both serve the very same page:
---
---      radapter webgui.lua …    standalone launcher: another process or host
---      radapter cart.lua can0   cart.lua starts it in-process unless it was
---                               given `no-webui=1`, so the Pi needs one
---                               command. The page then reaches the cart over
---                               loopback websockets — the same path a remote
---                               page takes, so nothing is special-cased.
+--  cart.lua starts it in-process once its own websockets are up, so
+--  `radapter cart.lua can0` is the whole stack, page included, and `no-webui=1`
+--  leaves the page out. There is no standalone launcher: the page is useless
+--  without the cart it binds to, so the host lives with the cart and reaches it
+--  over loopback websockets — the same path a remote page takes, so nothing is
+--  special-cased.
 --
 --  The panel speaks the tuner model's own property names (params, status,
 --  target_max_rad_s, max_voltage, min_voltage, readback, lang, diag), so the
@@ -47,6 +45,8 @@ local M = {}
 ---@field control string cart control websocket carrying teleop and nav
 ---@field http integer port the page is served on
 ---@field gui integer port of the json hub the pages connect to
+---@field host string? address both listeners bind to (default "0.0.0.0", every
+---                    interface; "127.0.0.1" keeps the page and the hub local)
 ---@field wheel string? wheel the tuner starts on (default "fl")
 ---@field dir string? repository dir holding ui/ and qml/ (default SCRIPT_DIR)
 ---@field title string? the page title (default "gaz cart")
@@ -55,6 +55,7 @@ local M = {}
 ---@field http table the HttpServer worker serving the page
 ---@field hub table the json websocket the pages connect to
 ---@field tuner table the tuner driving the page
+---@field host string
 ---@field http_port integer
 ---@field gui_port integer
 
@@ -68,6 +69,10 @@ function M.start(opts)
         "webui: control must be a websocket URL")
     local dir = opts.dir or SCRIPT_DIR
     local wheel = opts.wheel or "fl"
+    -- The page and the hub are one listener pair for the operator's browser, so
+    -- they bind the same address: 0.0.0.0 reaches the LAN, 127.0.0.1 keeps the
+    -- GUI on the cart itself (the cart's own websockets are unaffected).
+    local host = opts.host or "0.0.0.0"
 
     -- ---- The page: the shared tuner panel -----------------------------------
     -- ui/Panel/TunerPanel.qml is the file the desktop window hosts; radapter's
@@ -78,7 +83,7 @@ function M.start(opts)
     local ui_strings = require "mods.ui_strings"
     local strings = ui_strings.load(dir .. "/qml/Tr/Tr.qml")
 
-    local http = HttpServer { port = opts.http }
+    local http = HttpServer { port = opts.http, host = host }
     local page = QmlPage {
         url = dir .. "/ui/Panel/TunerPanel.qml",
         title = opts.title or "gaz cart",
@@ -89,7 +94,7 @@ function M.start(opts)
 
     -- ---- Browser hub -------------------------------------------------------
 
-    local hub = WebsocketServer { name = "webgui", port = opts.gui, protocol = "json" }
+    local hub = WebsocketServer { name = "webgui", port = opts.gui, host = host, protocol = "json" }
 
     ---The chrome strings the panel's `tr` lookup answers from: one table for
     ---both platforms (read from qml/Tr/Tr.qml), pushed with the language.
@@ -307,10 +312,12 @@ function M.start(opts)
 
     on_shutdown(function() tuner:park() end)
 
+    log.info("web GUI: http://{}:{} (hub {}:{})", host, opts.http, host, opts.gui)
     return {
         http = http,
         hub = hub,
         tuner = tuner,
+        host = host,
         http_port = opts.http,
         gui_port = opts.gui,
     }

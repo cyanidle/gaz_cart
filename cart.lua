@@ -8,12 +8,14 @@
 --  websocket (SERVICE_PORT) that gui.lua's tuner — running on another host —
 --  uses to tune each module's runtime config live, and serves the browser GUI
 --  (WEBUI_HTTP_PORT — the shared ui/Panel/TunerPanel.qml) from this process, so
---  `radapter cart.lua can0` is the whole stack, page included. Pass
---  `no-webui=1` to leave the page out: one already served by webgui.lua, or a
---  bring-up that wants no listeners beyond the cart's own.
+--  `radapter cart.lua can0` is the whole stack, page included. The page and its
+--  json hub bind every interface by default; `webui-host=127.0.0.1` keeps them
+--  on the cart itself, and `no-webui=1` leaves the page out (a bring-up that
+--  wants no listeners beyond the cart's own).
 --
+--      radapter cart.lua can0 webui-host=127.0.0.1
 --      radapter cart.lua can0 no-webui=1
-
+--
 --  Four sources may drive the cart: the nav planner, the GUI keyboard teleop,
 --  the Universal RC Joystick (JOYSTICK) and the optional ROS bridge. mods/
 --  drive_mux.lua lets exactly one of them own the wheels, and the joystick's
@@ -36,7 +38,8 @@ local no_webui      = get_arg("no-webui", "0") -- ("1": do not serve the browser
 assert(no_webui == "0" or no_webui == "1",
     ("no-webui expects 1 or 0, got '%s'"):format(tostring(no_webui)))
 local NO_WEBUI      = no_webui == "1"
-check_args { ["no-webui"] = true }
+local WEBUI_HOST    = get_arg("webui-host", "0.0.0.0") -- address the page and the hub bind to
+check_args { ["no-webui"] = true, ["webui-host"] = true }
 local SIM           = os.getenv("GAZ_SIM") == "1" -- sim robot + sim lidar instead of real hardware
 local NODE_ID       = 100       -- this Pi's Cyphal node id
 local WS_PORT       = 6080     -- control websocket: teleop and the cart state (gui.lua)
@@ -648,8 +651,8 @@ end
 -- The page is the shared ui/Panel/TunerPanel.qml — the very file the desktop
 -- tuner window hosts. mods/webui.lua serves it and bridges it to the two
 -- websockets above over loopback, so one command on the Pi is the whole stack
--- and the page takes exactly the path a remote one does. webgui.lua is the
--- standalone entry point over the same module; no-webui=1 leaves it out.
+-- and the page takes exactly the path a remote one does. It is the only web GUI
+-- entry point (the page is useless without the cart); no-webui=1 leaves it out.
 
 if NO_WEBUI then
     log.info("web GUI: off (no-webui=1)")
@@ -660,9 +663,9 @@ else
         control = "ws://127.0.0.1:" .. WS_PORT,
         http = WEBUI_HTTP_PORT,
         gui = WEBUI_GUI_PORT,
+        host = WEBUI_HOST,
         wheel = WEBUI_WHEEL,
     }
-    log.info("web GUI: http://<this host>:{} (no-webui=1 turns it off)", WEBUI_HTTP_PORT)
 end
 
 log.info("cart up: node {} on {}, ws on :{} (service :{})", NODE_ID, CAN_DEVICE, WS_PORT, SERVICE_PORT)
