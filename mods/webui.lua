@@ -237,7 +237,8 @@ function M.start(opts)
     -- and every connected page (the one that opened it included) learns from
     -- this state which tab keeps a placeholder. The choice belongs to the GUI, so
     -- it lives here rather than on the cart.
-    local PANELS = { tuner = true, teleop = true, nav = true, diagwin = true }
+    local PANELS = {}
+    for _, panel in ipairs(require "mods.gui_panels") do PANELS[panel] = true end
     local detached = {}
 
     local function push_detached()

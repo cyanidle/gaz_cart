@@ -265,6 +265,14 @@ after(200, function()
     assert(detached_page.status == 200, "panel page status: " .. tostring(detached_page.status))
     assert(detached_page.body:find('page.set("panel", "nav");', 1, true),
         "the panel page mounts the shell for one panel: " .. tostring(detached_page.body))
+    -- the panel name comes from the URL: only a panel this page hosts is one, and
+    -- a literal is escaped so it cannot close the <script> it is emitted into
+    local injected = http:Get("/?panel=</script><img src=x onerror=alert(1)>"):await()
+    assert(injected.status == 200, "unknown panel status: " .. tostring(injected.status))
+    assert(not injected.body:find("onerror", 1, true),
+        "a panel name from the URL reaches the page verbatim: " .. tostring(injected.body))
+    assert(not injected.body:find('page.set("panel"', 1, true),
+        "a name that is not a panel mounted the shell as one")
     local theme = http:Get("/theme.css"):await()
     assert(theme.status == 200 and tostring(theme.body):find(".qc-c-Button", 1, true),
         "the theme is served: " .. tostring(theme.status))

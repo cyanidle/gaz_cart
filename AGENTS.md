@@ -126,8 +126,24 @@ tree dirty — every coherent step lands in a commit before you move on:
   the cart**, and the tuner accepts it even while `inert`. A new
   user-visible string must be added in both languages or `tests/i18n.lua` (QML
   keys + call sites) / `tests/tuner_help.lua` fail.
-- `gui.lua` — tuning GUI: the tuner window plus the nav and teleop views;
-  connects to `cart.lua`'s websockets from another host.
+- `gui.lua` — the GUI on the controller PC: **one window** (`qml/Main.qml`, an
+  `ApplicationWindow` hosting `ui/Shell/CartTabs.qml` — the very shell the
+  browser page mounts), with a tab each for the tuner, teleop, the map and the
+  diagnostics; a tab sent «Отдельно» is the same shell mounted for that one panel
+  in its own `Window`. `mods/gui_host.lua` is the host behind it: it flattens
+  each cart namespace into the flat `<tab>_<key>` keys the shell binds
+  (`tuner_params`, `nav_position`, …), fans the shell's messages back out by
+  namespace, routes `{lang=…}` and keeps the detach state. It connects to
+  `cart.lua`'s websockets from another host.
+- **A detached panel, both ways.** The shell (`ui/Shell/CartTabs.qml`) has
+  `panel = "<tab>"` for a view of one panel alone, an `openPage`/`closePage` pair
+  the host fills in (the browser opens and closes browser tabs with them; a
+  native window is declarative and needs neither), and reads the state as
+  `<tab>_detached` in the model — `mods/gui_host.lua`'s and `mods/webui.lua`'s,
+  never the cart's, because where a panel sits is a property of the operator's
+  screen. The page the browser host serves at `?panel=<tab>` mounts the same
+  shell with `panel` set; only a namespace that page bridges is accepted as a
+  name. `mods/gui_panels.lua` holds the tab list the two hosts share.
 - `ui/` — the QML sources **both** front ends share: `Widget/` (Slider,
   NumField, TextField, Button, Chart, ParamRow, ParamHelp), `Panel/TunerPanel.qml`,
   `Panel/DiagPanel.qml` and `Panel/TeleopPanel.qml` (keyboard teleop: arrows/WASD,

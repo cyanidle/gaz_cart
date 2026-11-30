@@ -337,8 +337,7 @@ Item {
         Button {
             // The stop: zeroes the drive sliders and both set-points and carries
             // the module's reset command, which zeroes its own set-points and
-            // pulses the bridge — that is what clears a latched driver fault, so
-            // a separate driver-reset button had nothing of its own. Parameters
+            // pulses the bridge — that clears a latched driver fault. Parameters
             // stay.
             objectName: "resetBtn";
             text: panel.tr.t("tune_reset");

@@ -1,21 +1,23 @@
 # One QML codebase for the desktop GUI and the browser
 
-Status: **landed for the tuner and the diagnostics panel**. `ui/Panel/`,
-`ui/Widget/` and `ui/Shell/` are the files both front ends load: the desktop
-windows host one panel each, and the page `cart.lua` serves itself
-(`mods/webui.lua`) puts both panels behind a tab bar. One QML codebase, thin
+Status: **all four panels are shared.** `ui/Panel/`, `ui/Widget/` and
+`ui/Shell/` are the files both front ends load: the desktop's one window
+(`qml/Main.qml`) hosts `ui/Shell/CartTabs.qml` — a tab bar over the four panels
+— and the page `cart.lua` serves itself (`mods/webui.lua`) mounts the same
+shell over the same panels, one hub namespace per tab. One QML codebase, thin
 shells, and the page's look in a stylesheet (`ui/webui.css`) rather than in the
-QML. Teleop and nav still have a desktop file each and no browser panel; the
-mechanism they need is in place.
+QML.
 
 Verified both ways on this tree: `QT_QPA_PLATFORM=offscreen radapter --gui
-tests/gui_tuner.lua` drives the real window (service channel, wheel switch,
-hover help, typed values, module commands) and prints `gui_tuner: ok`, and
-`tests/gui_diag.lua` does the same for the diagnostics window; a fake cart plus
+tests/gui_main.lua` drives the real window (all four tabs, the diagnostics tab
+raised by the tuner's button, the language tumbler, a tab detached into its own
+window and brought back), `tests/gui_tuner.lua` the tuner over its CAN
+transport, `tests/gui_nav.lua`/`gui_teleop.lua` their panels; a fake cart plus
 `mods/webui.lua` started the way `cart.lua` starts it, then headless Chrome
-screenshots the served page with live parameters, values, the two tabs and the
-Russian status line, no console errors. `ctest` 35/35 in the GUI build, 23/23 in
-a fresh `RADAPTER_GUI=OFF` configure.
+screenshots the served page with live parameters, all four tabs, the tumbler and
+no console error, and the detached-panel flow is driven over the DevTools
+protocol. `ctest` 39/39 in the GUI build. `radapter cart.lua sim=1` runs the
+whole stack — page included — with no hardware at all.
 
 ## What the shared dialect is
 
@@ -56,20 +58,43 @@ no chart per platform is needed.
 
 ## What exists today
 
-Desktop (`qml/`): `TunerWindow.qml`, `DiagWindow.qml`, `TeleopWindow.qml`,
-`NavWindow.qml` shells, `Tuner.qml` (602), `Diag.qml`, `TeleopView.qml`,
-`NavView.qml`, `ParamHelp.qml`, `LangSwitch.qml`, `Num/`, `Tr/`.
+Desktop (`qml/`): `Main.qml` — the one `ApplicationWindow`, the shell it hosts and
+the four windows a detached tab gets — plus the per-window shells
+`Tuner.qml`, `Diag.qml` (and `TunerWindow.qml`/`DiagWindow.qml` for the serial
+bench launcher `debug/tune.lua`), the `Num/` singleton and `Tr/`.
 
 Shared (`ui/`): `Widget/{Slider,NumField,TextField,Button,Chart,ParamRow,ParamHelp}.qml`,
-`Panel/TunerPanel.qml`, `Panel/DiagPanel.qml`, `Shell/CartTabs.qml` (the browser
-page's tab bar), and `webui.css` (the page's theme).
+`Panel/{TunerPanel,DiagPanel,TeleopPanel,NavPanel}.qml`, `Shell/CartTabs.qml`
+(the tab bar over them, and the one-panel view of `panel = "<tab>"`), and
+`webui.css` (the page's theme).
 
 Browser: `mods/webui.lua` serves `ui/Shell/CartTabs.qml` through `QmlPage` over
-the json hub — the tab bar over the panels the desktop windows host, one hub
+the json hub — the tab bar over the panels the desktop window hosts, one hub
 namespace per tab. `cart.lua` starts it in-process, so `radapter cart.lua can0`
 is the whole stack and `no-webui=1` leaves the page out; there is no standalone
 launcher, because a page without the cart binds to nothing. The old `web/src`
 pureqml tree is retired and nothing serves it any more.
+
+## Where a panel sits: the tab bar, or a view of its own
+
+A tab can be detached, and both hosts do it the same way — the same shell file,
+mounted for one panel:
+
+- `ui/Shell/CartTabs.qml` reads `<tab>_detached` from its model; the tab keeps a
+  placeholder («Панель открыта отдельно» + «Вернуть») while the panel is away,
+  and its «Отдельно» button sends `{detach="<tab>"}`, «Вернуть» `{attach=…}`.
+- Desktop: `qml/Main.qml` has a `Window` per tab, `visible` on that key, hosting
+  `CartTabs { panel = "<tab>" }` behind a `Loader` (a hidden window builds no
+  panel). Closing such a window with its cross sends the attach too.
+- Browser: the page opens `?panel=<tab>`, which `QmlPage` mounts with `panel`
+  set; only a namespace the page bridges is accepted as a name. The two calls
+  the shell needs come from the page bootstrap — `openPage(tab)` opens and
+  remembers a browser tab, `closePage(tab)` closes the one it opened. A page may
+  only close a tab it opened itself, which is why a detached page's own
+  «Вернуть» closes itself and the opener closes the tab it made.
+- The state is the GUI host's, not the cart's: `mods/gui_host.lua` for the
+  desktop, `mods/webui.lua` for pages, with the tab list in
+  `mods/gui_panels.lua`.
 
 ## The page's look: a theme, not QML styling
 

@@ -55,9 +55,11 @@ function M.new(opts)
     return self
 end
 
----The prefixes the shell knows a tab by (the diagnostics namespace is `diagwin`,
----every other tab is named after itself).
-local PANELS = { tuner = true, teleop = true, nav = true, diagwin = true }
+---The panels the shell has, as a set for the flat `<panel>_detached` keys it
+---reads. `mods/gui_panels.lua` holds the list in tab order, shared with the
+---browser host.
+local PANELS = {}
+for _, panel in ipairs(require "mods.gui_panels") do PANELS[panel] = true end
 
 ---Tell the shell where each panel lives: in its tab, or in a window of its own
 ---(a tab that is away keeps a placeholder). The state is this host's — a detach

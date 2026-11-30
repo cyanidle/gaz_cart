@@ -505,9 +505,8 @@ function Tuner:_on_view(msg)
         self:_status(i18n.text("status_calibrating"), CALIBRATING_HOLD_S)
         self:_send_module_command(config_defs.MODULE_CMD_CALIBRATE)
     elseif msg.zero then
-        -- One stop for the whole drive, and one that clears a latched fault:
-        -- the module's reset command zeroes both set-points and pulses the
-        -- bridge, so a separate driver-reset button had nothing of its own.
+        -- The stop is also the fault reset: the module's reset command zeroes
+        -- its set-points and pulses the bridge, clearing a latched driver fault.
         self:_send_target(0.0)
         self:_send_voltage(0.0)
         self:_send_module_command(config_defs.MODULE_CMD_RESET)
