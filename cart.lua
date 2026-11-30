@@ -16,6 +16,7 @@
 --
 --      radapter cart.lua can0 webui-host=127.0.0.1
 --      radapter cart.lua can0 no-webui=1
+--      radapter cart.lua can0 sim=1        (simulated robot + lidar, no hardware)
 --
 --  Four sources may drive the cart: the nav planner, the GUI keyboard teleop,
 --  the Universal RC Joystick (JOYSTICK) and the optional ROS bridge. mods/
@@ -40,8 +41,12 @@ assert(no_webui == "0" or no_webui == "1",
     ("no-webui expects 1 or 0, got '%s'"):format(tostring(no_webui)))
 local NO_WEBUI      = no_webui == "1"
 local WEBUI_HOST    = get_arg("webui-host", "0.0.0.0") -- address the page and the hub bind to
-check_args { ["no-webui"] = true, ["webui-host"] = true }
-local SIM           = os.getenv("GAZ_SIM") == "1" -- sim robot + sim lidar instead of real hardware
+-- Simulated robot and lidar instead of hardware: `sim=1` (the GAZ_SIM=1
+-- environment variable says the same, for a launcher that cannot pass args).
+local sim           = get_arg("sim", os.getenv("GAZ_SIM") == "1" and "1" or "0")
+check_args { ["no-webui"] = true, ["webui-host"] = true, ["sim"] = true }
+assert(sim == "0" or sim == "1", ("sim expects 1 or 0, got '%s'"):format(tostring(sim)))
+local SIM           = sim == "1"
 local NODE_ID       = 100       -- this Pi's Cyphal node id
 local WS_PORT       = 6080     -- control websocket: teleop and the cart state (gui.lua)
 local SERVICE_PORT  = 6081     -- diagnostic/control websocket (nodes/service.lua)
@@ -112,39 +117,52 @@ local PORT = {
 -- FDCAN_FRAME_FD_BRS, 1 Mbit nominal / 8 Mbit data). A classic socket silently
 -- drops FD frames — the modules' telemetry then looks dead while their heartbeats
 -- (classic, from this Pi) still arrive — so can_fd is what makes 7100/7200 real.
-local can = CAN { plugin = "socketcan", device = CAN_DEVICE, can_fd = true }
 
-local subscribe, publish = {}, {}
-for w, nid in pairs(WHEELS) do
-    subscribe["trv_" .. w] = { type = "uavcan.si.unit.angle.Scalar.1.0",        port = PORT.angle        + nid }
-    subscribe["spd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.velocity     + nid }
-    subscribe["cfgr_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0",  port = PORT.config_reply + nid }
-    subscribe["mcmdr_" .. w] = { type = "uavcan.primitive.scalar.Integer32.1.0", port = PORT.command_reply + nid }
-    publish  ["cmd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.speed_cmd    + nid }
-    publish  ["dir_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.direct_cmd   + nid }
-    publish  ["cfg_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0",   port = PORT.config       + nid }
-    publish  ["mcmd_" .. w] = { type = "uavcan.primitive.scalar.Integer32.1.0", port = PORT.command      + nid }
+-- The bus and the Cyphal worker, unless the cart is simulated: `sim=1` mocks the
+-- motors and the lidar, so there is no module to open and nothing to hear from.
+-- The stub keeps every command site unchanged (`cyphal{…}` still drops the
+-- message) and lets the whole stack run on a machine with no CAN interface at
+-- all.
+---@type Worker<CartCyphalInput, CartCyphalOutput>|fun(msg: table)
+local cyphal
+if SIM then
+    cyphal = function() end
+else
+    local can = CAN { plugin = "socketcan", device = CAN_DEVICE, can_fd = true }
+
+    local subscribe, publish = {}, {}
+    for w, nid in pairs(WHEELS) do
+        subscribe["trv_" .. w] = { type = "uavcan.si.unit.angle.Scalar.1.0",        port = PORT.angle        + nid }
+        subscribe["spd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.velocity     + nid }
+        subscribe["cfgr_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0",  port = PORT.config_reply + nid }
+        subscribe["mcmdr_" .. w] = { type = "uavcan.primitive.scalar.Integer32.1.0", port = PORT.command_reply + nid }
+        publish  ["cmd_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.speed_cmd    + nid }
+        publish  ["dir_" .. w] = { type = "uavcan.primitive.scalar.Real32.1.0",     port = PORT.direct_cmd   + nid }
+        publish  ["cfg_" .. w] = { type = "uavcan.primitive.array.Integer32.1.0",   port = PORT.config       + nid }
+        publish  ["mcmd_" .. w] = { type = "uavcan.primitive.scalar.Integer32.1.0", port = PORT.command      + nid }
+    end
+
+    cyphal = Cyphal {
+        can       = can,
+        node_id   = NODE_ID,
+        subscribe = subscribe,
+        publish   = publish,
+    }
 end
-
----@type Worker<CartCyphalInput, CartCyphalOutput>
-local cyphal = Cyphal {
-    can       = can,
-    node_id   = NODE_ID,
-    subscribe = subscribe,
-    publish   = publish,
-}
 
 -- latest wheel angular velocity (rad/s), refreshed from Cyphal
 local wheel_v = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
 -- latest absolute wheel angle (rad since the module booted), refreshed from Cyphal
 local wheel_angle = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
-for w in pairs(WHEELS) do
-    on(cyphal, "spd_" .. w, function(msg)
-        wheel_v[w] = msg.value or 0.0
-    end)
-    on(cyphal, "trv_" .. w, function(msg)
-        wheel_angle[w] = msg.radian or 0.0
-    end)
+if not SIM then
+    for w in pairs(WHEELS) do
+        on(cyphal, "spd_" .. w, function(msg)
+            wheel_v[w] = msg.value or 0.0
+        end)
+        on(cyphal, "trv_" .. w, function(msg)
+            wheel_angle[w] = msg.radian or 0.0
+        end)
+    end
 end
 
 -- ---- Driving ---------------------------------------------------------------
@@ -620,19 +638,22 @@ require "nodes.service" {
 -- makes the module answer with the live value of that id on its config-reply
 -- topic. Forward the answer to the service channel as { config = … } so the
 -- CAN tuner sees the same read-back the serial one gets from `G`.
-for w in pairs(WHEELS) do
-    on(cyphal, "cfgr_" .. w, function(msg)
-        local triple = msg.value
-        if type(triple) ~= "table" and type(triple) ~= "userdata" then return end
-        local id, num, den = triple[1], triple[2], triple[3]
-        if not (id and num and den and den ~= 0) then
-            log.warn("config reply on {} has a malformed triple", w)
-            return
-        end
-        local value = num / den
-        log.info("config reply: {} id {} = {}", w, id, value)
-        service_ws { config = { wheel = w, id = math.floor(id), value = value } }
-    end)
+-- (Nothing answers in sim mode: there are no modules on the bus.)
+if not SIM then
+    for w in pairs(WHEELS) do
+        on(cyphal, "cfgr_" .. w, function(msg)
+            local triple = msg.value
+            if type(triple) ~= "table" and type(triple) ~= "userdata" then return end
+            local id, num, den = triple[1], triple[2], triple[3]
+            if not (id and num and den and den ~= 0) then
+                log.warn("config reply on {} has a malformed triple", w)
+                return
+            end
+            local value = num / den
+            log.info("config reply: {} id {} = {}", w, id, value)
+            service_ws { config = { wheel = w, id = math.floor(id), value = value } }
+        end)
+    end
 end
 
 --- A module command reply echoes the command code, negated when the module
@@ -640,12 +661,14 @@ end
 --- not complete). Forward the verdict to the service channel as
 --- { command = … } so the CAN tuner can surface it like the serial one does
 --- from its A=/Z= lines.
-for w in pairs(WHEELS) do
-    on(cyphal, "mcmdr_" .. w, function(msg)
-        local code = tonumber(msg.value) or 0
-        log.info("command reply: {} code {}", w, code)
-        service_ws { command = { wheel = w, code = math.floor(code), ok = code > 0 } }
-    end)
+if not SIM then
+    for w in pairs(WHEELS) do
+        on(cyphal, "mcmdr_" .. w, function(msg)
+            local code = tonumber(msg.value) or 0
+            log.info("command reply: {} code {}", w, code)
+            service_ws { command = { wheel = w, code = math.floor(code), ok = code > 0 } }
+        end)
+    end
 end
 
 -- ---- Browser GUI -------------------------------------------------------------

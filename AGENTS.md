@@ -46,6 +46,14 @@ tree dirty — every coherent step lands in a commit before you move on:
   every interface by default), and `no-webui=1` leaves the page out — a bring-up
   that wants no extra listeners. That is the **only** web GUI entry point: the
   page is useless without the cart it binds to.
+  **`sim=1` replaces the hardware with a simulation** (`GAZ_SIM=1` says the same
+  for a launcher that cannot pass arguments): the motors are mocked from the
+  commanded twist and the lidar raycasts a seeded obstacle set, and the CAN bus
+  with the whole Cyphal worker is not opened at all — `radapter cart.lua sim=1`
+  runs the complete stack, GUI page included, on a machine with no interface and
+  no modules. Everything the modules would answer (config replies, command
+  verdicts, telemetry) is simply absent there, so the tuner's read-back has
+  nothing to read.
 - `mods/webui.lua` — the browser GUI host: serves `ui/Shell/CartTabs.qml` — a tab
   bar over the shared `ui/Panel/` files the desktop windows host — as a page
   through radapter's `QmlPage`, runs the json hub the pages connect to, and
@@ -71,8 +79,12 @@ tree dirty — every coherent step lands in a commit before you move on:
   config write carrying the READ magic, which the module answers on the
   config-reply topic (4150) instead of applying — so the sliders start from what
   the module runs, and switching the wheel re-reads the one it joins. Both also
-  carry the module commands (calibrate, driver reset — serial letters `A`/`Z`,
-  over CAN the command topic 4200), with the module's verdict as a status line. `mods/tuner_help.lua` — per-parameter hover text plus the sketch kind
+  carry the module commands (calibrate — serial letter `A`,
+  over CAN the command topic 4200), with the module's verdict as a status line.
+  **The stop is the reset**: the tuner's Сброс / Reset zeroes both set-points
+  *and* sends the module's reset command, which zeroes the module's own
+  set-points and pulses the bridge — that is what clears a latched driver fault,
+  so there is no second button for it. `mods/tuner_help.lua` — per-parameter hover text plus the sketch kind
   (`ui/Widget/ParamHelp.qml` draws it; hovering a parameter's **name** opens it,
   not the slider or the value field), checked against `config_defs` by
   `tests/tuner_help.lua`. The tuner view itself lives in `ui/Panel/TunerPanel.qml`
@@ -347,9 +359,9 @@ it to zero and the node discards the resulting step.
 
 The command topic carries what is more than a set-point: calibration (`A` on
 the serial bench channel) and the driver reset (`Z` there) — the same codes the
-service channel's `command` action forwards, which `mods/tuner.lua` sends from
-its calibrate/driver-reset buttons on either transport and surfaces the echoed
-verdict as a status line.
+service channel's `command` action forwards, which `mods/tuner.lua` sends
+(calibration from its own button, the reset from the stop button) on either
+transport and surfaces the echoed verdict as a status line.
 
 The config topic doubles as the read-back channel: a write whose numerator is
 `config_defs.READ_REQUEST_NUM` (`-999999`) is not applied — the module answers
