@@ -62,10 +62,13 @@ tree dirty — every coherent step lands in a commit before you move on:
   the module runs, and switching the wheel re-reads the one it joins. Both also
   carry the module commands (calibrate, driver reset — serial letters `A`/`Z`,
   over CAN the command topic 4200), with the module's verdict as a status line. `mods/tuner_help.lua` — per-parameter hover text plus the sketch kind
-  (`qml/ParamHelp.qml` draws it; hovering a parameter's **name** opens it, not the
-  slider or the value field), checked against `config_defs` by
-  `tests/tuner_help.lua`. `qml/Tuner.qml` + `qml/TunerWindow.qml` — the one shared
-  window. `gui.lua` opens it (CAN by default, `serial=<port>` for a bench module)
+  (`ui/Widget/ParamHelp.qml` draws it; hovering a parameter's **name** opens it,
+  not the slider or the value field), checked against `config_defs` by
+  `tests/tuner_help.lua`. The tuner view itself lives in `ui/Panel/TunerPanel.qml`
+  (see `ui/` below): `qml/Tuner.qml` is the desktop shell around it (wheel
+  selector, source line, language tumbler, the serial bench's aux chart) and
+  `qml/TunerWindow.qml` the window. `gui.lua` opens it (CAN by default,
+  `serial=<port>` for a bench module)
   and `debug/tune.lua` is a thin serial launcher over the same files (`lang=ru|en`
   as well). **A second window comes with it**: `qml/DiagWindow.qml` →
   `qml/Diag.qml`, opened by the tuner's own **Диагностика / Diagnostics button**
@@ -100,14 +103,17 @@ tree dirty — every coherent step lands in a commit before you move on:
 - `gui.lua` — tuning GUI: the tuner window plus the nav and teleop views;
   connects to `cart.lua`'s websockets from another host.
 - `ui/` — the QML sources **both** front ends share: `Widget/` (Slider,
-  NumField, Button, Chart, ParamRow, ParamHelp) and `Panel/` (the tuner panel
-  today). They are plain Qt Quick files, loaded by the desktop with
-  `import "../Widget"`, and compiled into a browser page by radapter's qmlcore
-  (`QmlPage` + `HttpServer`) — see `docs/qml-web.md` for the dialect both
-  accept (anchors to `parent` or a sibling id, Row/Column, Repeater/ListModel,
-  Canvas paint, lazy bindings; no object literals inside a binding, no Qt Quick
-  Controls in a shared file). `tests/qml_ui.lua` compiles the shared tree;
-  `webgui.lua` serves it.
+  NumField, Button, Chart, ParamRow, ParamHelp) and `Panel/TunerPanel.qml`, the
+  tuner view. They are plain Qt Quick files: the desktop `qml/Tuner.qml` is now
+  a thin shell (wheel selector, source line, language tumbler, the serial bench's
+  aux chart) hosting the shared panel over the GuiModel, and `webgui.lua` serves
+  the very same panel as a browser page through radapter's `QmlPage` + hub
+  bridge. See `docs/qml-web.md` for the dialect both accept (anchors to `parent`
+  or a sibling id, Row/Column, Repeater/ListModel, Canvas paint, lazy bindings;
+  no object literals inside a binding, no Qt Quick Controls in a shared file,
+  and **every value ends with `;`** — the engine rejects an unterminated one).
+  `tests/qml_ui.lua` compiles the shared tree; `tests/gui_tuner.lua` drives the
+  desktop window, `tests/webgui_bridge.lua` the bridge.
 - `plugins/joystick/` — native `gaz_joystick` plugin: a HID **source** worker for the
   Universal RC Joystick (`/dev/hidraw*`) that emits `{axes, buttons, raw}`.
   `nodes/joystick.lua` turns it into a drive source (throttle on one axis, turn

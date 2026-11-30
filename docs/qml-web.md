@@ -1,14 +1,17 @@
 # One QML codebase for the desktop GUI and the browser
 
-Status: the shared tree exists and renders in both worlds. `ui/Widget/` (Slider,
-NumField, Button, Chart, ParamRow, ParamHelp) and `ui/Panel/TunerPanel.qml` are
-plain Qt Quick sources; the desktop loads them with `import "../Widget"` and the
-browser gets the very same files compiled and served by the engine's qmlcore.
-Verified by loading `ui/Panel/TunerPanel.qml` in Qt Quick (`qmlscene`,
-offscreen) and by serving it through `QmlPage` + `HttpServer` to headless Chrome
-— same texts, same geometry. The desktop shells still host the old `qml/Tuner.qml`
-and the browser entry (`webgui.lua`) still serves the old `web/` tree; wiring
-both to `ui/` is the remaining step (see Migration order).
+Status: **landed for the tuner**. `ui/Panel/TunerPanel.qml` and its `ui/Widget/`
+sources are the file the desktop tuner window hosts *and* the page
+`webgui.lua` serves — one QML codebase, two thin shells. The remaining panels
+(diagnostics, teleop, nav) still have a desktop file each and no browser page;
+the mechanism they need is in place.
+
+Verified both ways on this tree: `QT_QPA_PLATFORM=offscreen radapter --gui
+tests/gui_tuner.lua` drives the real window (service channel, wheel switch,
+hover help, typed values, module commands) and prints `gui_tuner: ok`; a fake
+cart stack + `webgui.lua` + headless Chrome screenshots the same panel with live
+parameters, values and the Russian status line, no console errors. `ctest` 35/35
+in the GUI build, 23/23 in a fresh `RADAPTER_GUI=OFF` configure.
 
 ## What the shared dialect is
 
@@ -114,15 +117,18 @@ The engine side has three pieces:
 
 ## Migration order (each step shippable)
 
-1. ~~widgets → `ui/`~~ done; ~~`TunerPanel`~~ done (compiles and renders on both
-   sides; both entry points still serve the old trees)
-2. desktop: `qml/Tuner.qml` becomes a thin adapter over `ui/Panel/TunerPanel.qml`
-   (GuiModel → the flat property set, `Tr` for text) + the serial-only extras
-3. browser: `webgui.lua` serves `ui/Panel/TunerPanel.qml` through `QmlPage`
-   (json hub view → the same flat properties), `web/src` deleted
+1. ~~widgets → `ui/`~~ done
+2. ~~desktop: `qml/Tuner.qml` is a thin shell over `ui/Panel/TunerPanel.qml`~~
+   done — the GuiModel feeds the panel key for key (`model.send` for commands);
+   the shell keeps the wheel selector, the source line, the language tumbler and
+   the serial bench's auxiliary chart
+3. ~~browser: `webgui.lua` serves the panel through `QmlPage`~~ done — radapter's
+   `__qc.bridge` binds the json hub view to the component, the chrome strings are
+   pushed from `qml/Tr/Tr.qml` (`mods/ui_strings.lua`); `web/src` is gone
 4. `DiagPanel`, then `TeleopPanel` (DOM keyboard events vs Qt `keyDown` stay in
    the shells), then `NavPanel` (canvas + file dialogs, the shells keep the I/O)
-5. packaging: ship `ui/` next to `qml/` in the gui DEB
+5. ~~packaging: ship `ui/` next to `qml/` in the gui DEB~~ done
+   (`cmake/Packaging.cmake`, `tests/packaging/stage.cmake`)
 
 ## Follow-up work (not in this iteration)
 
