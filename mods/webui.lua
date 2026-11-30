@@ -32,11 +32,10 @@
 --  ({set={id,value}}, {wheel=…}, {calibrate=…}, {lang=…}, …). The teleop and
 --  nav views ride the control channel the same way: their message shapes are
 --  exactly what nodes/teleop.lua / nodes/nav.lua exchange with the desktop
---  windows, with the binary payloads (costmap, map image) carried as base64 so
---  they survive the json hub — the file the desktop FileDialog picked is read
+--  window, with the binary payloads (costmap, map image) carried as base64 so
+--  they survive the json hub — the file a desktop FileDialog picked is read
 --  by the page itself instead, and saved back through a browser download.
---  Their panels are not migrated into ui/ yet, so the page shows the tuner and
---  diagnostics tabs only.
+--  All four panels are the shared `ui/Panel/` files, one tab each.
 --  Nothing here knows a parameter or a planner: params, hover help, status
 --  lines and both languages ride the model from Lua, exactly as they do into
 --  the desktop windows.
@@ -84,11 +83,11 @@ function M.start(opts)
     local host = opts.host or "0.0.0.0"
 
     -- ---- The page: the shell over the shared panels -------------------------
-    -- ui/Shell/CartTabs.qml is a tab bar over ui/Panel/TunerPanel.qml and
-    -- ui/Panel/DiagPanel.qml — the files the desktop windows host. radapter's
-    -- QmlPage compiles the shell (and the panels and widgets it imports) and
-    -- serves it as a browser page; each panel's properties are its own model's
-    -- keys, so the hub bridge in radapter's bootstrap feeds them key for key.
+    -- ui/Shell/CartTabs.qml is a tab bar over the four ui/Panel/ files — the
+    -- very files the desktop window hosts. radapter's QmlPage compiles the shell
+    -- (and the panels and widgets it imports) and serves it as a browser page;
+    -- each panel's properties are its own model's keys, so the hub bridge in
+    -- radapter's bootstrap feeds them key for key.
 
     local ui_strings = require "mods.ui_strings"
     local strings = ui_strings.load(dir .. "/qml/Tr/Tr.qml")

@@ -139,17 +139,21 @@ block. Measured against the served page with CDP: page usable 197 ms,
 ui/                         shared QML sources, compiled by BOTH platforms
   Panel/TunerPanel.qml      one panel = one shared file (view only)
   Panel/DiagPanel.qml       the same for the diagnostics view
-  Panel/TeleopPanel.qml     (next)
-  Panel/NavPanel.qml        (next)
-  Shell/CartTabs.qml        the browser page: a tab bar over the panels
+  Panel/TeleopPanel.qml     the same for keyboard teleop
+  Panel/NavPanel.qml        the same for the map / navigation view
+  Shell/CartTabs.qml        the shell both platforms mount: a tab bar over the
+                            panels, and the one-panel view of `panel = "<tab>"`
   Widget/ParamRow.qml  Slider.qml  NumField.qml  TextField.qml
   Widget/ParamHelp.qml  Chart.qml  Button.qml
   webui.css                 the browser theme (no styling in the QML)
 qml/                        desktop shells (thin)
-  TunerWindow.qml           ApplicationWindow + shared TunerPanel{view: …}
-  DiagWindow.qml            ApplicationWindow + shared DiagPanel{view: …}
+  Main.qml                  the one ApplicationWindow (the shell + the windows
+                            a detached tab gets)
+  TunerWindow.qml           ApplicationWindow + shared TunerPanel (serial bench
+  DiagWindow.qml            launcher: debug/tune.lua)
 mods/webui.lua              browser host: QmlPage over ui/ + the json hub,
                             started by cart.lua (the only entry point)
+mods/gui_host.lua           desktop host: the same flat model for qml/Main.qml
 ```
 
 The view contract — what a shared panel may touch — is a flat property set:
@@ -228,12 +232,15 @@ The engine side has three pieces:
    host lives in `mods/webui.lua` and `cart.lua` starts it in-process
    (`no-webui=1` opts out, `webui-host=` picks the bind address).
 4. ~~`DiagPanel`~~ done — `ui/Panel/DiagPanel.qml` is the desktop diagnostics
-   window's view and the browser page's second tab; `qml/Diag.qml` keeps the
-   language seed and the model keys. Next: `TeleopPanel` (DOM keyboard events vs
-   Qt `keyDown` stay in the shells), then `NavPanel` (canvas + file dialogs, the
-   shells keep the I/O)
+   window's view and a browser tab; `qml/Diag.qml` keeps the language seed and
+   the model keys. ~~`TeleopPanel`~~ done (`Timer` + `Keys` work on the page),
+   ~~`NavPanel`~~ done (canvas, `FileDialog`, the binary payloads over the hub)
 5. ~~packaging: ship `ui/` next to `qml/` in the gui DEB~~ done
    (`cmake/Packaging.cmake`, `tests/packaging/stage.cmake`)
+6. ~~one window: the four panels behind `ui/Shell/CartTabs.qml`~~ done —
+   `qml/Main.qml` on the desktop, `mods/webui.lua` on the page, one flat
+   `<tab>_<key>` model shape for both. A detached panel gets a `Window` on the
+   desktop and `?panel=<tab>` in the browser.
 
 ## Follow-up work (not in this iteration)
 

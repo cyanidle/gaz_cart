@@ -165,6 +165,29 @@ wait_for("the diagnostics tab", function()
     return qt:prop("diagPanel", "visible") == true or nil
 end)
 
+-- ---- a detached panel is the host's state -----------------------------------
+-- The tab asks, the host answers with `<panel>_detached` in the shell's flat key
+-- space; nothing about it goes to the cart. «Вернуть» is the same in reverse.
+qt:click_item("tabNav")
+qt:wait(150)
+qt:click_item("detachBtn")
+wait_for("the detached panel", function()
+    return host.detached.nav == true and qt:prop("detachPlaceholder", "visible") == true or nil
+end)
+assert(qt:prop("detachBtn", "text") == "Вернуть",
+    "the detach button does not offer the way back: " .. tostring(qt:prop("detachBtn", "text")))
+qt:click_item("attachBtn")
+wait_for("the panel back in its tab", function()
+    return host.detached.nav == false and qt:prop("detachPlaceholder", "visible") == false or nil
+end)
+for _, msg in ipairs(received) do
+    assert(msg.nav == nil or msg.nav.detach == nil,
+        "a detach is a screen decision and must not reach the cart")
+end
+-- an unknown name is a warning, not a crash and not a state
+host:set_detached("bogus", true)
+assert(host.detached.bogus == nil, "an unknown panel became a panel")
+
 -- ---- the language stays on this side ----------------------------------------
 
 qt:click_item("langEn")

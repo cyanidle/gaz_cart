@@ -79,12 +79,19 @@ endif()
 
 if(NOT CMAKE_CROSSCOMPILING AND TARGET radapter)
     enable_testing()
-    foreach(script config_defs drive_mux joystick_axes teleop_switch tuner_help i18n
+    foreach(script config_defs diff_drive drive_mux joystick_axes teleop_switch tuner_help i18n
                     tuner_output serial_parse webgui_bridge qml_ui)
         add_test(NAME ${script}
             COMMAND $<TARGET_FILE:radapter> ${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.lua)
         set_tests_properties(${script} PROPERTIES TIMEOUT 30)
     endforeach()
+    # `cart.lua sim=1` runs the whole stack with no CAN interface at all.
+    add_test(NAME cart_sim
+        COMMAND ${CMAKE_COMMAND}
+            -DRADAPTER_BIN=$<TARGET_FILE:radapter>
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cart_sim.cmake)
+    set_tests_properties(cart_sim PROPERTIES TIMEOUT 60)
     # The tuner window over its CAN transport, against a fake service channel in
     # the same process: runs offscreen, so it needs no hardware and no display.
     if(RADAPTER_GUI)
