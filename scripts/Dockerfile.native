@@ -17,7 +17,6 @@ RUN apt update && apt install -y \
         git cmake ninja-build build-essential file pkg-config \
         qt6-base-dev \
         qt6-websockets-dev qt6-serialbus-dev qt6-serialport-dev \
-        qt6-httpserver-dev \
         libgl1-mesa-dev libxkbcommon-dev \
         libssl-dev libluajit-5.1-dev \
         libtbb-dev libceres-dev libeigen3-dev \

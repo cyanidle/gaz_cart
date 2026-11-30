@@ -47,9 +47,9 @@ Desktop (`qml/`): `TunerWindow.qml`, `DiagWindow.qml`, `TeleopWindow.qml`,
 Shared (`ui/`): `Widget/{Slider,NumField,Button,Chart,ParamRow,ParamHelp}.qml`,
 `Panel/TunerPanel.qml`.
 
-Browser: `webgui.lua` + `web/src` (the old pureqml/qmlcore tree, still what the
-script serves; `web/` is not in the repository state any more — the entry point
-is being replaced by `QmlPage` over `ui/`).
+Browser: `webgui.lua` serves `ui/Panel/TunerPanel.qml` through `QmlPage` over the
+json hub — the same file the desktop window hosts. The old `web/src` pureqml
+tree is retired and nothing serves it any more.
 
 ## Target layout
 
@@ -102,9 +102,11 @@ markers; the browser render is verified by hand with headless Chrome
 
 The engine side has three pieces:
 
-1. **`HttpServer` worker** (Qt `QHttpServer` underneath): static files from an
-   optional `root` (index, content types, traversal refused) and **Lua routes**
-   (`server:Route(path, handler)`; a trailing `/` makes it a prefix).
+1. **`HttpServer` worker** (Qt TCP sockets + the `llhttp` HTTP/1.1 parser, no Qt
+   HTTP module): static files from an optional `root` (index, content types,
+   traversal refused, GET/HEAD) and **Lua routes** (`server:Route(path, handler)`;
+   a trailing `/` makes it a prefix). llhttp brings keep-alive, request
+   pipelining and chunked bodies from the grammar.
 2. **`QmlPage` worker** (headless, no GUI build): compiles a QML page tree with
    the engine's qmlcore and exposes `CreateHttpHandler()` — a native
    `radapter::http::Handler` `HttpServer:Route` mounts in place of a Lua
