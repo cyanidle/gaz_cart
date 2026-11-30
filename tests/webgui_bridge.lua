@@ -340,7 +340,13 @@ after(200, function()
     pass("calibrate")
 
     -- the diagnostics window is a second namespace on the same hub: the page
-    -- asks for it and gets the scrollback model, without the serial counters
+    -- asks for it and gets the scrollback model, without the serial counters.
+    -- A page also joins knowing the counter it arrives at — before any view
+    -- exists — so a later press is a value past it, not the first one seen.
+    local joined = wait_for("the join value of the diagnostics counter", function()
+        return find_push("diagwin", "raise")
+    end)
+    assert(joined.raise == 0, "a fresh cart hands the counter it joins at")
     browser { open = "diag" }
     local diag = wait_for("the diagnostics window", function()
         return find_push("diagwin", "status")
