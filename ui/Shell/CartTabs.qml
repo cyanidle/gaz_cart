@@ -44,9 +44,8 @@ Item {
         }
     }
 
-    function tabColor(index) { return shell.current === index ? "#2f6feb" : "#ffffff" }
-    function tabTextColor(index) { return shell.current === index ? "#ffffff" : "#334155" }
-
+    /// The tab bar: `selected` is the whole state — the browser theme paints the
+    /// chosen tab (`qc-selected`), the QML only says which one it is.
     Row {
         id: tabBar;
         anchors.top: shell.top;
@@ -60,16 +59,14 @@ Item {
         Button {
             objectName: "tabTuner";
             text: shell.tr.t("tab_tuner");
-            color: shell.tabColor(0);
-            textColor: shell.tabTextColor(0);
+            selected: shell.current === 0;
             onClicked: { shell.current = 0 }
         }
 
         Button {
             objectName: "tabDiag";
             text: shell.tr.t("tab_diag");
-            color: shell.tabColor(1);
-            textColor: shell.tabTextColor(1);
+            selected: shell.current === 1;
             onClicked: { shell.current = 1 }
         }
     }

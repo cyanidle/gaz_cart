@@ -91,6 +91,18 @@ html, body {
     color: #ffffff !important;
 }
 
+/* the chosen tab (Button.selected, a class the runtime sets like qc-pressed) */
+
+.qc-c-Button.qc-selected .qc-Rectangle {
+    background-color: #2f6feb !important;
+    border-color: #2f6feb !important;
+}
+
+.qc-c-Button.qc-selected .qc-Text {
+    color: #ffffff !important;
+    font-weight: 600 !important;
+}
+
 /* the four actions an operator actually presses: read-back and calibrate lead */
 
 .qc-c-Button[data-qc-name="readbackBtn"] .qc-Rectangle,
@@ -187,9 +199,10 @@ html, body {
 .qc-Flickable {
     /* vertical scrolling only: the frame's own scrollbar would otherwise take
        width from the content, which is sized to the frame and needs no
-       horizontal scroll of its own */
-    overflow-x: hidden;
-    overflow-y: auto;
+       horizontal scroll of its own; !important because the runtime sets the
+       overflow shorthand inline */
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
     scrollbar-width: thin;
     scrollbar-color: #cbd5e1 transparent;
 }

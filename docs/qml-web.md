@@ -81,6 +81,7 @@ The hooks a theme has (applied by `radapter/src/qmlcore/runtime.js`):
 | `.qc-c-<Name>` | a *component instance* (`qc-c-Button`, `qc-c-Slider`, `qc-c-ParamRow`) |
 | `[data-qc-name="<objectName>"]` | one element by the `objectName` its QML gives it |
 | `.qc-pressed` | a component whose `pressed` property is true right now |
+| `.qc-selected` | a component whose `selected` property is true (`Button.selected` on a tab) |
 
 `QmlPage{theme=…}` picks the file (`mods/webui.lua` defaults it to
 `<dir>/ui/webui.css`), so a deployment can ship its own theme instead. Per

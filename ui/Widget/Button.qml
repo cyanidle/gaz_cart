@@ -10,6 +10,9 @@ Item {
     property color textColor: "#333333";
     property int radius: 3;
     readonly property bool pressed: area.pressed;
+    /// The chosen one of a set (a tab): the browser theme paints it, a desktop
+    /// shell reads it as the selection state.
+    property bool selected: false;
     signal clicked;
 
     width: Math.max(44, button.text.length * 7 + 18);
