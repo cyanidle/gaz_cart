@@ -131,8 +131,9 @@ tree dirty — every coherent step lands in a commit before you move on:
   and **every value ends with `;`** — the engine rejects an unterminated one).
   Styling is **not** in the QML: `ui/webui.css` is the browser theme (every base
   type keeps `qc-<Type>`, every component instance also gets `qc-c-<Name>`,
-  `objectName` → `data-qc-name`, `pressed` → `qc-pressed`, so the theme can target
-  any of them and override with `!important`). `tests/qml_ui.lua` compiles the
+  `objectName` → `data-qc-name`, `pressed`/`selected`/`enabled` →
+  `qc-pressed`/`qc-selected`/`qc-disabled`, so the theme can target any of them
+  and override with `!important`). `tests/qml_ui.lua` compiles the
   shared tree, `tests/gui_tuner.lua`/`tests/gui_diag.lua` drive the desktop
   windows, `tests/webgui_bridge.lua` the bridge and the served theme.
 - `plugins/joystick/` — native `gaz_joystick` plugin: a HID **source** worker for the

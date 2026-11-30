@@ -31,6 +31,8 @@ The subset Qt Quick and qmlcore both accept, verified file by file:
 - `property <type> name`, `property alias name: id.prop`, `readonly property`,
   `signal`, `function`, `Component.onCompleted`, dotted properties
   (`font.pixelSize`, `anchors.fill`).
+- `visible`, `opacity`, `z`, `clip` and `enabled` behave as in Qt Quick — a
+  disabled item takes no input on the page either (`pointer-events: none`).
 - Bindings are lazy and an imperative write breaks one, as in QML. Avoid object
   literals inside a *binding* (assign them in a function/`onCompleted`), avoid
   Qt-only enums on shared types (use `TextInput.AlignHCenter`-style names — the
@@ -82,11 +84,21 @@ The hooks a theme has (applied by `radapter/src/qmlcore/runtime.js`):
 | `[data-qc-name="<objectName>"]` | one element by the `objectName` its QML gives it |
 | `.qc-pressed` | a component whose `pressed` property is true right now |
 | `.qc-selected` | a component whose `selected` property is true (`Button.selected` on a tab) |
+| `.qc-disabled` | a component whose `enabled` property is false (the runtime also stops its input) |
 
 `QmlPage{theme=…}` picks the file (`mods/webui.lua` defaults it to
 `<dir>/ui/webui.css`), so a deployment can ship its own theme instead. Per
 platform the panel tree is identical; only the shell differs — a window, or a
 tab bar.
+
+**One layout per subtree is a rule, not a detail.** A layout pass renders the
+whole root (up to 16 times while anchors settle), so asking for one per node is
+quadratic: attaching a page was 25 ms and 71 k style writes, while one
+`params` push rebuilt 15 rows with 5.6 M writes — 5.4 s, and every click queued
+behind it. `attach` now asks once for the subtree it built, a delegate rebuild
+does the same inside `suspendLayout`, and any bulk mutation belongs in such a
+block. Measured against the served page with CDP: page usable 197 ms,
+`syncParams()` 106 ms.
 
 ## Target layout
 

@@ -8,6 +8,8 @@
  *   .qc-c-<Component>        a component instance (Button, NumField, Slider…)
  *   [data-qc-name="<name>"]  an element with that objectName in the QML
  *   .qc-pressed              a component whose `pressed` is true right now
+ *   .qc-selected             a component whose `selected` is true (a tab)
+ *   .qc-disabled             a component whose `enabled` is false
  *   .qc-Rectangle / -Text / -TextInput / -Chart   the base types
  */
 
@@ -192,6 +194,13 @@ html, body {
 /* the hover-help marker of a row */
 .qc-c-ParamHelp .qc-Text {
     color: #64748b !important;
+}
+
+/* ---- disabled controls --------------------------------------------------- */
+
+.qc-c-Button.qc-disabled,
+.qc-c-NumField.qc-disabled {
+    opacity: 0.45;
 }
 
 /* ---- the scrollback and the parameter list ------------------------------ */

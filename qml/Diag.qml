@@ -13,7 +13,6 @@ Item {
     // `K` and the loop trace exist on the module's own serial channel only; the
     // service channel carries a per-wheel state snapshot and nothing else.
     property bool counters: model.counters === true
-    property string transport: model.transport ? model.transport : "serial"
     property bool logActive: model.log_active === true
     property string logPath: model.log_path ? model.log_path : ""
     property string output: model.text ? model.text : ""
