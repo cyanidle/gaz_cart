@@ -19,16 +19,21 @@ else()
     set(required
         bin/radapter bin/gaz-gui lib/libradapter-sdk.so
         share/gaz-gui/gui.lua
+        share/gaz-gui/qml/Main.qml
         share/gaz-gui/qml/TunerWindow.qml share/gaz-gui/qml/Tuner.qml
         share/gaz-gui/qml/ParamHelp.qml
         share/gaz-gui/qml/DiagWindow.qml share/gaz-gui/qml/Diag.qml
-        share/gaz-gui/qml/LangSwitch.qml share/gaz-gui/qml/Tr/qmldir
+        share/gaz-gui/qml/Tr/qmldir
         share/gaz-gui/qml/Tr/Tr.qml share/gaz-gui/qml/Num/qmldir
         share/gaz-gui/qml/Num/Num.qml
         share/gaz-gui/mods/config_defs.lua share/gaz-gui/mods/tuner.lua
         share/gaz-gui/mods/tuner_help.lua share/gaz-gui/mods/i18n.lua
-        share/gaz-gui/mods/ui_strings.lua
-        share/gaz-gui/ui/Panel/TunerPanel.qml share/gaz-gui/ui/Widget/Slider.qml
+        share/gaz-gui/mods/ui_strings.lua share/gaz-gui/mods/gui_host.lua
+        share/gaz-gui/mods/gui_panels.lua
+        share/gaz-gui/ui/Shell/CartTabs.qml
+        share/gaz-gui/ui/Panel/TunerPanel.qml share/gaz-gui/ui/Panel/DiagPanel.qml
+        share/gaz-gui/ui/Panel/TeleopPanel.qml share/gaz-gui/ui/Panel/NavPanel.qml
+        share/gaz-gui/ui/Widget/Slider.qml
         share/gaz-gui/ui/Widget/ParamRow.qml share/gaz-gui/ui/Widget/Chart.qml)
 endif()
 

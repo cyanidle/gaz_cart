@@ -41,6 +41,20 @@ ApplicationWindow {
     // copies of the panels would each answer every push (a costmap decoded five
     // times, five parameter syncs per echo), and a hidden window's panel is of
     // no use to anyone.
+    //
+    // A panel leaves its own window by «Вернуть» (or by the tab bar), which is
+    // the path the host sees; closing the window with its cross is the operator's
+    // to do, and all this side can do about it is keep the visibility binding
+    // alive afterwards, so the next detach still gets a window.
+    readonly property bool tunerDetached: radapter.model.tuner_detached === true
+    readonly property bool teleopDetached: radapter.model.teleop_detached === true
+    readonly property bool navDetached: radapter.model.nav_detached === true
+    readonly property bool diagDetached: radapter.model.diagwin_detached === true
+    onTunerDetachedChanged: { if (!tunerDetached) root.rebind(tunerWindow, "tuner_detached") }
+    onTeleopDetachedChanged: { if (!teleopDetached) root.rebind(teleopWindow, "teleop_detached") }
+    onNavDetachedChanged: { if (!navDetached) root.rebind(navWindow, "nav_detached") }
+    onDiagDetachedChanged: { if (!diagDetached) root.rebind(diagWindow, "diagwin_detached") }
+
     Window {
         id: tunerWindow
         objectName: "tunerWindow"
@@ -49,13 +63,6 @@ ApplicationWindow {
         width: 1000
         height: 800
         color: "#f0f0f0"
-        onClosing: { root.panelClosed(tunerWindow, tunerRestore, "tuner") }
-
-        Timer {
-            id: tunerRestore
-            interval: 100
-            onTriggered: root.restoreVisible(tunerWindow, "tuner_detached")
-        }
 
         Loader {
             anchors.fill: parent
@@ -72,13 +79,6 @@ ApplicationWindow {
         width: 1000
         height: 800
         color: "#f0f0f0"
-        onClosing: { root.panelClosed(teleopWindow, teleopRestore, "teleop") }
-
-        Timer {
-            id: teleopRestore
-            interval: 100
-            onTriggered: root.restoreVisible(teleopWindow, "teleop_detached")
-        }
 
         Loader {
             anchors.fill: parent
@@ -95,13 +95,6 @@ ApplicationWindow {
         width: 1000
         height: 800
         color: "#f0f0f0"
-        onClosing: { root.panelClosed(navWindow, navRestore, "nav") }
-
-        Timer {
-            id: navRestore
-            interval: 100
-            onTriggered: root.restoreVisible(navWindow, "nav_detached")
-        }
 
         Loader {
             anchors.fill: parent
@@ -118,13 +111,6 @@ ApplicationWindow {
         width: 1000
         height: 640
         color: "#f0f0f0"
-        onClosing: { root.panelClosed(diagWindow, diagRestore, "diagwin") }
-
-        Timer {
-            id: diagRestore
-            interval: 100
-            onTriggered: root.restoreVisible(diagWindow, "diagwin_detached")
-        }
 
         Loader {
             anchors.fill: parent
@@ -133,25 +119,12 @@ ApplicationWindow {
         }
     }
 
-    /// The operator closed a detached window with its own cross instead of
-    /// pressing «Вернуть»: the panel goes back into the tab bar, so the tab keeps
-    /// no placeholder for a view that is gone.
-    function panelClosed(win, restore, tab) {
-        if (win.visible !== true) return;
-        root.send({ attach: tab });
-        restore.start();
-    }
-
     /// Closing a window writes its `visible`, which breaks the binding that put
-    /// it there; without it the next detach would ask for a window that can no
-    /// longer appear. The model has said "attached" by the time this runs.
-    function restoreVisible(win, key) {
+    /// it there; this puts it back when the model says the panel is home again,
+    /// so the next detach still has a window to show.
+    function rebind(win, key) {
         win.visible = Qt.binding(function() { return radapter.model[key] === true });
     }
-
-    // What the shell sends is wrapped in its tab namespace; the host routes by
-    // namespace, and the root's send is the unwrapped one.
-    function send(msg) { radapter.model.send(msg) }
 
     Component {
         id: tunerPanel

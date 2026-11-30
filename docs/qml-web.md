@@ -85,7 +85,10 @@ mounted for one panel:
   and its «Отдельно» button sends `{detach="<tab>"}`, «Вернуть» `{attach=…}`.
 - Desktop: `qml/Main.qml` has a `Window` per tab, `visible` on that key, hosting
   `CartTabs { panel = "<tab>" }` behind a `Loader` (a hidden window builds no
-  panel). Closing such a window with its cross sends the attach too.
+  panel). A panel leaves its window through «Вернуть» — the path the host sees;
+  closing the window with its own cross is not observable there (`QML_Tester`
+  cannot drive a `QWindow` close either), so the tab's placeholder stays until
+  «Вернуть», which then re-arms the window's visibility binding.
 - Browser: the page opens `?panel=<tab>`, which `QmlPage` mounts with `panel`
   set; only a namespace the page bridges is accepted as a name. The two calls
   the shell needs come from the page bootstrap — `openPage(tab)` opens and

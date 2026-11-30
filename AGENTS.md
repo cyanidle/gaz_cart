@@ -130,7 +130,8 @@ tree dirty — every coherent step lands in a commit before you move on:
   `ApplicationWindow` hosting `ui/Shell/CartTabs.qml` — the very shell the
   browser page mounts), with a tab each for the tuner, teleop, the map and the
   diagnostics; a tab sent «Отдельно» is the same shell mounted for that one panel
-  in its own `Window`. `mods/gui_host.lua` is the host behind it: it flattens
+  in its own `Window` (its panel built behind a `Loader`), and «Вернуть» in that
+  window or in the tab's placeholder brings it home. `mods/gui_host.lua` is the host behind it: it flattens
   each cart namespace into the flat `<tab>_<key>` keys the shell binds
   (`tuner_params`, `nav_position`, …), fans the shell's messages back out by
   namespace, routes `{lang=…}` and keeps the detach state. It connects to

@@ -27,7 +27,7 @@ elseif(GAZ_PACKAGE_TARGET STREQUAL "gui")
         LIBRARY DESTINATION lib COMPONENT gaz_gui_runtime)
     install(FILES gui.lua DESTINATION share/gaz-gui COMPONENT gaz_gui_runtime)
     install(FILES mods/config_defs.lua mods/tuner.lua mods/tuner_help.lua mods/i18n.lua
-                  mods/ui_strings.lua
+                  mods/ui_strings.lua mods/gui_host.lua mods/gui_panels.lua
         DESTINATION share/gaz-gui/mods COMPONENT gaz_gui_runtime)
     install(DIRECTORY qml/ DESTINATION share/gaz-gui/qml COMPONENT gaz_gui_runtime)
     install(DIRECTORY ui/ DESTINATION share/gaz-gui/ui COMPONENT gaz_gui_runtime)

@@ -148,6 +148,11 @@ assert(qt:prop("detachPlaceholder", "visible") == false, "the placeholder stayed
 assert(#qt:visible_windows() == before,
     ("the window stayed open (%d visible windows)"):format(#qt:visible_windows()))
 
+-- A closed window is the operator's business: `Window.onClosing` cannot be
+-- driven from here (a QQuickWindow close recurses in this runtime — probed with
+-- an empty handler), so the placeholder-and-«Вернуть» path is what a test can
+-- prove, and it is above.
+
 log.info("gui_main: ok ({} message(s) sent by the window)", #sent)
 local shots = os.getenv("MAIN_SHOT_DIR")
 if shots then qt:screenshot(shots .. "/gui_main.png") end
