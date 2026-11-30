@@ -29,6 +29,7 @@ local Odometry   = require "mods.odometry"
 local DiffDrive  = require "mods.diff_drive"
 local DriveMux   = require "mods.drive_mux"
 local TeleopSwitch = require "mods.teleop_switch"
+local JoystickAxes = require "mods.joystick_axes"
 local Rational   = require "mods.rational"
 local socket     = require "socket"
 
@@ -555,13 +556,14 @@ require "nodes.teleop" {
 -- Joystick teleop: the Universal RC Joystick drives the cart, the same stop
 -- organ as the bench script debug/motor.lua latches and releases it. Axis and
 -- threshold defaults live in the node; the hidraw node is the JOYSTICK tunable.
--- The node also reports its axes and stop state, which feeds the switch and the
--- service channel.
+-- The signs are the HID → REP-103 conversion (mods/joystick_axes.lua says why,
+-- tests/joystick_axes.lua pins it against the drive kinematics). The node also
+-- reports its axes and stop state, which feeds the switch and the service channel.
 if JOYSTICK and TELEOP_MODE ~= "keyboard" then
     require "nodes.joystick" {
         path = JOYSTICK,
-        invert_throttle = true,
-        invert_steer = true,
+        invert_throttle = JoystickAxes.CART_INVERT.throttle,
+        invert_steer = JoystickAxes.CART_INVERT.steer,
         drive = function(v, omega)
             if operator_active("joystick") then
                 drive(v, omega, "joystick")

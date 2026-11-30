@@ -71,7 +71,12 @@ tree dirty — every coherent step lands in a commit before you move on:
   same sign (`Drive.bodyTravel`), which is what keeps odometry agreeing with the
   command: without it a forward command integrates as a spin. `tests/diff_drive.lua`
   pins the kinematics (forward is +x, a left turn is +theta and no translation,
-  a wider cart needs slower wheels for the same yaw).
+  a wider cart needs slower wheels for the same yaw). The stick is the same
+  conversion at the input end: the URCJ reports HID signs (+y is the stick
+  pulled *back*, +x is to the right), so `mods/joystick_axes.lua`'s
+  `CART_INVERT` runs both teleop axes inverted — that is the HID → REP-103
+  conversion, not a per-unit trim — and `tests/joystick_axes.lua` pins the chain
+  from a stick deflection to the wheel commands it produces.
 - `mods/config_defs.lua` — single source of truth for runtime-tunable config values,
   shared by `cart.lua` and the tuner. **Keep the `id`s in sync with the
   `ConfigId` enum in `firmware/App/config_ids.h`** (`tests/config_defs.lua`
@@ -187,8 +192,10 @@ tree dirty — every coherent step lands in a commit before you move on:
   Universal RC Joystick (`/dev/hidraw*`) that emits `{axes, buttons, raw}`.
   `nodes/joystick.lua` turns it into a drive source (throttle on one axis, turn
   on the other, the slider as a stop organ) once `cart.lua`'s `JOYSTICK` tunable
-  names its hidraw node. `plugins/joystick/install-udev.sh` installs the plugdev access
-  rule, and it is not part of the `gaz-cart` DEB yet.
+  names its hidraw node, and the axis signs it is wired with are
+  `JoystickAxes.CART_INVERT` (see the frame convention above).
+  `plugins/joystick/install-udev.sh` installs the plugdev access rule, and it is
+  not part of the `gaz-cart` DEB yet.
 
 ## Submodules are vendored forks
 

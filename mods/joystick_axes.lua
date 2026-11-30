@@ -3,6 +3,14 @@
 
 local JoystickAxes = {}
 
+---The Universal RC Joystick reports HID signs — +y is the stick pulled back, +x
+---is to the right — while the cart drives ROS REP-103 (+x forward, +y left,
+---yaw counter-clockwise). Both teleop axes therefore run inverted: this is the
+---cart's stick, not a per-unit trim. `cart.lua` hands it to nodes/joystick.lua
+---and tests/joystick_axes.lua composes it with the drive kinematics, so the
+---sign chain from a stick deflection to a wheel command is pinned there.
+JoystickAxes.CART_INVERT = { throttle = true, steer = true }
+
 ---Rescale one raw axis from the deadzone to 0..1, keeping its sign.
 ---@param axes table<string, number>
 ---@param name string

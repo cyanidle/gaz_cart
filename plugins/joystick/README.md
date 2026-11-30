@@ -115,6 +115,15 @@ default — the cart also runs on robots without the joystick):
 local JOYSTICK = "/dev/hidraw5"   -- hidraw node of the URCJ; nil = no joystick
 ```
 
+The cart drives ROS REP-103 (+x forward, +theta to the left) while the stick
+reports HID signs, so the two teleop axes are read inverted: a stick pushed
+forward reads `y < 0` and must drive +x, one pushed to the right reads `x > 0`
+and must yaw right (a negative `omega`). That conversion is
+`JoystickAxes.CART_INVERT` in `mods/joystick_axes.lua`, and
+`tests/joystick_axes.lua` pins it end to end. To re-check a unit on the bench,
+push the stick forward: `y` in the teleop tab (and in the prototype script's
+line above) reads negative, and the cart moves away from the operator.
+
 `mods/drive_mux.lua` arbitrates the drive sources (planner, GUI keyboard teleop,
 joystick, ROS bridge): the last source that commanded a non-zero twist owns the
 wheels, so the GUI's standstill stream cannot fight the stick, and centring the
@@ -133,5 +142,6 @@ through the arbiter.
 ## Not done yet
 
 Expo curves, per-axis trimming and a config-file override of the cart tunables
-are deliberately out of scope: axis inversion, the deadzone and the stop
-thresholds are node defaults today.
+are deliberately out of scope: the deadzone and the stop thresholds are node
+defaults today, and the cart's axis inversion is the frame conversion in
+`JoystickAxes.CART_INVERT` — neither is a per-unit setting.
