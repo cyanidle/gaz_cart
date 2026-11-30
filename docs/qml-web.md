@@ -24,8 +24,13 @@ The subset Qt Quick and qmlcore both accept, verified file by file:
 - `import QtQuick;` first (qmlcore skips imports), then `import "<dir>"` for the
   sibling component directories.
 - Types: `Item`, `Rectangle`, `Text`, `TextInput`, `Image`, `MouseArea`,
-  `Canvas`, `Row`, `Column`, `Flickable`, `Repeater`, `ListModel` — plus the
-  shared components themselves.
+  `Canvas`, `Row`, `Column`, `Flickable`, `Repeater`, `ListModel`, `Timer` —
+  plus the shared components themselves.
+- `Timer` (`interval`/`running`/`repeat`/`triggered`) and
+  `Keys.onPressed`/`Keys.onReleased` (`event.key` in Qt's codes — `Qt.Key_*` —
+  with `text`, `isAutoRepeat`, `modifiers` and `accepted`), plus `focus`: the
+  page listens for the keyboard at the document level (an `input`/`textarea`
+  keeps what was typed into it), so a native-style handler works unchanged.
 - Layout by anchors (`fill`, `centerIn`, four sides, both centers, margins) to
   `parent` **or to a sibling by id**, `x`/`y`/`width`/`height`, `spacing`.
 - `property <type> name`, `property alias name: id.prop`, `readonly property`,

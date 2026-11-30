@@ -1,10 +1,11 @@
 -- =============================================================================
---  Teleoperation node: receives twist commands from the TeleopView tab and
+--  Teleoperation node: receives twist commands from the teleop panel (the
+--  shared ui/Panel/TeleopPanel.qml) and
 --  forwards them to the cart's drive function (body twist: v and omega,
 --  normalized -1..1 of the cart's full-scale twist).
 --
 --  Talks to the GUI through cfg.model — a branch() worker namespaced under
---  "teleop" (the TeleopView model branch key in Main.qml).
+--  "teleop" (the panel's model branch key).
 -- =============================================================================
 
 ---@class TeleopConfig

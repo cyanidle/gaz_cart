@@ -117,9 +117,12 @@ tree dirty — every coherent step lands in a commit before you move on:
 - `gui.lua` — tuning GUI: the tuner window plus the nav and teleop views;
   connects to `cart.lua`'s websockets from another host.
 - `ui/` — the QML sources **both** front ends share: `Widget/` (Slider,
-  NumField, TextField, Button, Chart, ParamRow, ParamHelp), `Panel/TunerPanel.qml`
-  and `Panel/DiagPanel.qml`, and `Shell/CartTabs.qml` — the browser page's tab bar
-  over those two panels. They are plain Qt Quick files: the desktop
+  NumField, TextField, Button, Chart, ParamRow, ParamHelp), `Panel/TunerPanel.qml`,
+  `Panel/DiagPanel.qml` and `Panel/TeleopPanel.qml` (keyboard teleop: arrows/WASD,
+  Space as the dead-man switch, the cart-command mirror, the bench single-wheel
+  mode — `Timer` streams the twist and `Keys` takes the keyboard on the page
+  too), and `Shell/CartTabs.qml` — the browser page's tab bar
+  over those panels. They are plain Qt Quick files: the desktop
   `qml/Tuner.qml`/`qml/Diag.qml` are thin shells hosting one shared panel each
   (wheel selector, source line, language tumbler and the serial bench's aux chart
   live in `Tuner.qml`), and `cart.lua` (through `mods/webui.lua`) serves the very
@@ -129,6 +132,10 @@ tree dirty — every coherent step lands in a commit before you move on:
   or a sibling id, Row/Column, Repeater/ListModel, Canvas paint, lazy bindings;
   no object literals inside a binding, no Qt Quick Controls in a shared file,
   and **every value ends with `;`** — the engine rejects an unterminated one).
+  `Timer`, `Keys.onPressed`/`onReleased` (with `event.key` in Qt's codes, so
+  `Qt.Key_Left` reads the same both ways), `focus` and `enabled` all work on the
+  page, so a shared file drives a stream and the keyboard like a native window
+  (`tests/gui_teleop.lua` proves it offscreen, the page check runs in Chrome).
   Styling is **not** in the QML: `ui/webui.css` is the browser theme (every base
   type keeps `qc-<Type>`, every component instance also gets `qc-c-<Name>`,
   `objectName` → `data-qc-name`, `pressed`/`selected`/`enabled` →

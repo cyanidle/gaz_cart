@@ -77,13 +77,13 @@ end
 local qml_files = {
     "qml/LangSwitch.qml", "qml/ParamHelp.qml", "qml/Tuner.qml", "qml/TunerWindow.qml",
     "qml/Diag.qml", "qml/DiagWindow.qml",
-    "qml/NavView.qml", "qml/NavWindow.qml", "qml/TeleopView.qml", "qml/TeleopWindow.qml",
+    "qml/NavView.qml", "qml/NavWindow.qml", "qml/Teleop.qml", "qml/TeleopWindow.qml",
 }
 
 -- the shared UI the desktop windows and the browser page both load; the shell
 -- is the browser page's tab bar
 local shared_files = {
-    "ui/Panel/TunerPanel.qml", "ui/Panel/DiagPanel.qml",
+    "ui/Panel/TunerPanel.qml", "ui/Panel/DiagPanel.qml", "ui/Panel/TeleopPanel.qml",
     "ui/Shell/CartTabs.qml",
     "ui/Widget/ParamRow.qml", "ui/Widget/ParamHelp.qml", "ui/Widget/Slider.qml",
     "ui/Widget/NumField.qml", "ui/Widget/Chart.qml", "ui/Widget/Button.qml",
@@ -112,7 +112,7 @@ for _, name in ipairs(qml_files) do
         if ru[key] then usage[key] = true end
     end
 end
-assert(requested > 60, ("only %d Tr.t()/Tr.tf() call sites found"):format(requested))
+assert(requested > 40, ("only %d Tr.t()/Tr.tf() call sites found"):format(requested))
 
 -- a key the shared files carry is used by a window of both platforms
 for _, name in ipairs(shared_files) do

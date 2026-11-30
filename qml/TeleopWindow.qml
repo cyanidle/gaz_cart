@@ -10,7 +10,7 @@ ApplicationWindow {
     title: Tr.t("window_teleop")
     color: "#f0f0f0"
 
-    TeleopView {
+    Teleop {
         anchors.fill: parent
         model: radapter.model.branch("teleop")
     }
