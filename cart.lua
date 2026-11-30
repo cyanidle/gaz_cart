@@ -60,7 +60,7 @@ local ODO_PERIOD_MS = 20       -- odometry integration period
 local MAX_LIN_SPD  = 0.5    -- m/s at full forward command (v = 1.0)
 local MAX_ROT_SPD  = 2 * MAX_LIN_SPD / TRACK_WIDTH  -- rad/s at full turn command (omega = 1.0)
 local MAX_WHEEL_RAD_S = MAX_LIN_SPD / WHEEL_RADIUS  -- rad/s a normalized 1.0 wheel command means
-local JOYSTICK     = "/dev/hidraw0"     -- hidraw node of the URCJ, e.g. "/dev/hidraw5"; nil = no joystick
+local JOYSTICK     = nil --"/dev/hidraw0"     -- hidraw node of the URCJ, e.g. "/dev/hidraw5"; nil = no joystick
 local SIM_START_X  = 0.5     -- initial sim robot x, m
 local SIM_START_Y  = 0.5     -- initial sim robot y, m
 local REAL_WHEEL_TRAVEL_STDDEV = 0.001 -- per-wheel travel 1-sigma per odometry period, m
