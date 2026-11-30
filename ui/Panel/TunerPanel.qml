@@ -304,7 +304,7 @@ Item {
 
         Button {
             // Zeroes the drive sliders and both set-points; parameters stay.
-            objectName: "resetBtn"
+            objectName: "resetBtn";
             text: panel.tr.t("tune_reset");
             onClicked: {
                 tgtSlider.value = 0;
@@ -315,13 +315,13 @@ Item {
         }
 
         Button {
-            objectName: "diagBtn"
+            objectName: "diagBtn";
             text: panel.tr.t("window_diag");
             onClicked: { panel.send({ open: "diag" }) }
         }
 
         Button {
-            objectName: "calibrateBtn"
+            objectName: "calibrateBtn";
             text: panel.tr.t("tune_calibrate");
             onClicked: { panel.send({ calibrate: true }) }
         }
@@ -329,13 +329,13 @@ Item {
         Button {
             // Pulses the bridge to clear a latched gate-driver fault; the
             // set-points stay zero, unlike the reset button above.
-            objectName: "driverResetBtn"
+            objectName: "driverResetBtn";
             text: panel.tr.t("tune_driver_reset");
             onClicked: { panel.send({ driver_reset: true }) }
         }
 
         Button {
-            objectName: "readbackBtn"
+            objectName: "readbackBtn";
             visible: panel.readback;
             text: panel.tr.t("tune_readback");
             onClicked: { panel.send({ readback: true }) }
