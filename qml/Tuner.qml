@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtCharts 2.3
 import "Tr"
 import "../ui/Panel"
+import "../ui/Widget"
 
 // The desktop tuner window's shell: the shared panel (ui/Panel/TunerPanel.qml,
 // the file the browser page is built from too) plus what only the desktop has —
@@ -129,7 +130,11 @@ Item {
 
             Item { Layout.fillWidth: true }
 
-            LangSwitch { model: root.model; Layout.leftMargin: 12 }
+            LangSwitch {
+                tr: Tr
+                lang: root.modelLang
+                send: function(msg) { root.model.send(msg) }
+            }
         }
 
         ChartView {

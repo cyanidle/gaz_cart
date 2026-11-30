@@ -1,6 +1,6 @@
--- Offscreen proof of the shared nav panel (ui/Panel/NavPanel.qml) in its
--- desktop window: the costmap buffer reaches the map, the sidebar reports what
--- the planner published, and the clicks turn into the nav node's commands.
+-- Offscreen proof of the shared nav panel (ui/Panel/NavPanel.qml) inside the
+-- one window's tab bar: the costmap buffer reaches the map, the sidebar reports
+-- what the planner published, and the clicks turn into the nav node's commands.
 --
 --     QT_QPA_PLATFORM=offscreen radapter --gui tests/gui_nav.lua
 
@@ -8,7 +8,7 @@ local REPO = SCRIPT_DIR .. "/.."
 local SHOTS = os.getenv("NAV_SHOT_DIR")
 
 local qt = QML_Tester()
-local view = QML { url = REPO .. "/qml/NavWindow.qml" }
+local view = QML { url = REPO .. "/qml/Main.qml" }
 
 local sent = {}
 pipe(view, function(msg)
@@ -59,13 +59,19 @@ qt:wait(1200)
 qt:set_window(0)
 assert(qt:find("navPanel"), "the window does not host the shared nav panel")
 
-view { nav = { costmap = bytes(costmap()) } }
-view { nav = { position = { x = 0.2, y = -0.1, theta = 0.5 } } }
-view { nav = { path = { { x = 0.0, y = 0.0, theta = 0.0 }, { x = 0.4, y = 0.2, theta = 0.3 } } } }
-view { nav = { scan = { points = { { x = 0.3, y = 0.1 }, { x = 0.5, y = -0.2 } } } } }
-view { nav = { status = { reached = false, is_stuck = false } } }
-view { nav = { cmd_vel = { x = 0.1, y = 0.0, theta = 0.05 } } }
-view { nav = { discovery_enabled = true } }
+-- the map is its own tab: the shell hands every panel property the flat
+-- `nav_<key>` model key (what gui.lua flattens each cart namespace into)
+qt:click_item("tabNav")
+qt:wait(200)
+assert(qt:prop("navTab", "visible") == true, "the map tab did not come up")
+
+view { nav_costmap = bytes(costmap()) }
+view { nav_position = { x = 0.2, y = -0.1, theta = 0.5 } }
+view { nav_path = { { x = 0.0, y = 0.0, theta = 0.0 }, { x = 0.4, y = 0.2, theta = 0.3 } } }
+view { nav_scan = { points = { { x = 0.3, y = 0.1 }, { x = 0.5, y = -0.2 } } } }
+view { nav_status = { reached = false, is_stuck = false } }
+view { nav_cmd_vel = { x = 0.1, y = 0.0, theta = 0.05 } }
+view { nav_discovery_enabled = true }
 qt:wait(400)
 
 local costmap_label = tostring(qt:prop("costmapLabel", "text"))

@@ -95,13 +95,16 @@ function M.start(opts)
 
     local http = HttpServer { port = opts.http, host = host }
     local page = QmlPage {
-        -- the shell: a tab bar over the shared panels, each fed its own hub
-        -- model (the desktop hosts the same panel files in its own windows)
+        -- the shell: a tab bar over the shared panels (the desktop hosts the
+        -- same panel files in qml/Main.qml), each fed its own hub model under
+        -- its own flat prefix (`tuner_params`, `nav_position`, …); the flat
+        -- `chrome` namespace carries the strings and the language the page
+        -- builds its `tr` lookup from
         url = dir .. "/ui/Shell/CartTabs.qml",
         title = opts.title or "gaz cart",
         hub = opts.gui,
-        view = "tuner",
-        views = { diagwin = "diagwin" },
+        view = "chrome",
+        views = { tuner = "tuner", teleop = "teleop", nav = "nav", diagwin = "diagwin" },
         -- the page's look, kept out of the QML: a stylesheet served as
         -- /theme.css (its rules override the runtime's base ones)
         theme = opts.theme or (dir .. "/ui/webui.css"),
@@ -115,7 +118,7 @@ function M.start(opts)
     ---The chrome strings the panel's `tr` lookup answers from: one table for
     ---both platforms (read from qml/Tr/Tr.qml), pushed with the language.
     local function push_strings()
-        hub { tuner = { strings = strings, lang = i18n.lang } }
+        hub { chrome = { strings = strings, lang = i18n.lang } }
     end
 
     ---One model namespace as an injectable view (mods/tuner.lua): whatever the
@@ -237,10 +240,11 @@ function M.start(opts)
         log.info("control ws {}: {}", opts.control, ev)
     end)
 
-    -- Cart telemetry flows to every page as JSON. The binary fields of the nav
-    -- namespace — the costmap buffer and the dumped map image — are re-encoded
-    -- as base64 strings (`costmap_b64`, `map_image_b64`); everything else
-    -- (twist mirrors, paths, scans, statuses) is JSON-shaped already.
+    -- Cart telemetry flows to every page as JSON. The binary field of the nav
+    -- namespace — the costmap buffer — travels as `{__bytes: base64}`, which
+    -- the page's runtime turns back into an ArrayBuffer (the very object a
+    -- desktop panel gets); everything else (twist mirrors, paths, scans,
+    -- statuses) is JSON-shaped already.
     pipe(control, function(msg)
         if msg.nav then
             local nav = msg.nav
@@ -248,14 +252,18 @@ function M.start(opts)
                 local image = nav.map_image
                 nav.map_image = nil
                 if pending_map_dump then
-                    hub { nav = { map_image_b64 = b64_encode(image:str()) } }
+                    -- a page cannot open a file, it saves one: the runtime turns
+                    -- this into a browser download
+                    hub { nav = { download = {
+                        name = pending_map_dump,
+                        data = { __bytes = b64_encode(image:str()) },
+                    } } }
                     nav_status("map_saved", pending_map_dump)
                     pending_map_dump = nil
                 end
             end
             if nav.costmap ~= nil then
-                nav.costmap_b64 = b64_encode(nav.costmap:str())
-                nav.costmap = nil
+                nav.costmap = { __bytes = b64_encode(nav.costmap:str()) }
             end
             hub { nav = nav }
             return
@@ -276,14 +284,13 @@ function M.start(opts)
         diag_view = ns_view("diagwin"),
     }
 
-    -- What a page sends is what the local window sends. The tuner messages go to
-    -- the tuner's own dispatcher; the teleop/nav branches ride the control
-    -- channel. The hub delivers a lazy JSON view, so snapshot it first.
+    -- What a page sends is what the local window sends: the shell wraps every
+    -- panel message in its tab namespace, so this routes by namespace exactly
+    -- like gui.lua does, and the language stays a client-side choice.
     pipe(hub, function(msg)
         local m = json_decode(tostring(msg))
-        local lang = m.teleop and m.teleop.lang or m.nav and m.nav.lang
-        if lang then
-            take_lang(lang)
+        if m.lang then
+            take_lang(tostring(m.lang))
             return
         end
         if m.teleop then
@@ -292,8 +299,11 @@ function M.start(opts)
         end
         if m.nav then
             local nav = m.nav
-            if nav.load_map_b64 then
-                local payload, err = b64_decode(tostring(nav.load_map_b64))
+            -- the page's file dialog hands over the picked file's bytes under
+            -- the URL it would have named on a desktop
+            local picked = type(nav.load_map_file) == "table" and nav.load_map_file.__bytes
+            if picked then
+                local payload, err = b64_decode(tostring(picked))
                 if not payload then
                     nav_status("map_load_failed", tostring(err))
                     return
@@ -311,7 +321,15 @@ function M.start(opts)
             control { nav = nav }
             return
         end
-        return tuner:_dispatch(m)
+        if m.tuner then
+            tuner:_dispatch(m.tuner)
+            return
+        end
+        if m.diagwin then
+            tuner:_dispatch(m.diagwin)
+            return
+        end
+        log.debug("webgui: un-routed page message")
     end)
 
     -- A page that (re)connects must land on the current state, not the defaults:

@@ -63,8 +63,7 @@ QtObject {
             lang_ru: "РУ",
             lang_en: "EN",
 
-            window_nav: "gaz_cart — навигация",
-            window_teleop: "gaz_cart — телеуправление",
+            window_main: "gaz_cart — пульт",
             window_tune: "gaz_cart — настройка",
 
             wheel: "Колесо",
@@ -101,6 +100,8 @@ QtObject {
             tune_no_telemetry: "(телеметрии пока нет)",
             window_diag: "Диагностика",
             tab_tuner: "Настройка",
+            tab_teleop: "Телеуправление",
+            tab_nav: "Карта",
             tab_diag: "Диагностика",
             diag_serial_only: "Счётчики и трасса живут на стендовом serial-канале: сервисный канал отдаёт только снимок состояния колёс",
             diag_output: "Вывод модуля",
@@ -174,8 +175,7 @@ QtObject {
             lang_ru: "RU",
             lang_en: "EN",
 
-            window_nav: "gaz_cart — Nav",
-            window_teleop: "gaz_cart — Teleop",
+            window_main: "gaz_cart — control",
             window_tune: "gaz_cart — tune",
 
             wheel: "Wheel",
@@ -212,6 +212,8 @@ QtObject {
             tune_no_telemetry: "(no telemetry yet)",
             window_diag: "Diagnostics",
             tab_tuner: "Tuning",
+            tab_teleop: "Teleop",
+            tab_nav: "Map",
             tab_diag: "Diagnostics",
             diag_serial_only: "Counters and the loop trace live on the serial bench channel; the service channel carries a wheel-state snapshot only",
             diag_output: "Module output",

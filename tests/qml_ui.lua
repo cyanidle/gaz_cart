@@ -30,7 +30,8 @@ after(300, function()
 
     local js = client:Get("/app.js"):await()
     assert(js.status == 200, "app.js status: " .. tostring(js.status))
-    local defs = { "CartTabs", "TunerPanel", "DiagPanel", "TextField", "Slider", "NumField",
+    local defs = { "CartTabs", "TunerPanel", "DiagPanel", "TeleopPanel", "NavPanel",
+                   "LangSwitch", "TextField", "Slider", "NumField",
                    "Button", "ParamRow", "ParamHelp", "Chart" }
     for _, name in ipairs(defs) do
         assert(js.body:find('__qc.def("' .. name .. '"', 1, true),

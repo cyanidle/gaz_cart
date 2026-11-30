@@ -124,15 +124,16 @@ assert(text_of("paramlabel_pid_kp") == "Kp скорости",
     "the parameter names are not Russian by default: " .. text_of("paramlabel_pid_kp"))
 assert(text_of("resetBtn") == "Сброс", "the window chrome is not Russian by default")
 assert(text_of("langLabel") == "Язык", "the language tumbler has no label")
-assert(text_of("langSwitch") == "РУ", "the tumbler does not show the active language")
+assert(qt:prop("langRu", "selected") == true, "the tumbler does not mark the active language")
+assert(qt:prop("langEn", "selected") == false, "the tumbler marks both languages")
 assert(hover("paramlabel_pid_kp") == tuner_help.params.pid_kp.what.ru,
     "the hover help is not Russian by default")
 qt:move(5, 5)
 qt:wait(150)
 
-qt:click_item("langSwitch")
+qt:click_item("langEn")
 qt:wait(600)
-assert(text_of("langSwitch") == "EN", "the tumbler does not show English after the switch")
+assert(qt:prop("langEn", "selected") == true, "the tumbler does not mark English after the switch")
 assert(text_of("langLabel") == "Language", "the tumbler label did not switch")
 assert(text_of("resetBtn") == "Reset", "the window chrome did not switch to English")
 assert(text_of("paramlabel_pid_kp") == "Velocity Kp",
@@ -142,7 +143,7 @@ assert(hover("paramlabel_pid_kp") == tuner_help.params.pid_kp.what.en,
 qt:move(5, 5)
 qt:wait(150)
 
-qt:click_item("langSwitch")
+qt:click_item("langRu")
 qt:wait(600)
 assert(text_of("resetBtn") == "Сброс", "the tumbler did not switch back to Russian")
 assert(text_of("paramlabel_pid_kp") == "Kp скорости", "the parameter names did not switch back")

@@ -5,20 +5,28 @@
 --      radapter --gui gui.lua [ws://HOST:PORT] [service=ws://HOST:PORT]
 --                             [serial=/dev/ttyACM0] [wheel=fl] [tune=0]
 --
---  Defaults to ws://127.0.0.1:6080.  The tune window is the one bench tuner
---  (mods/tuner.lua + qml/TunerWindow.qml, the same window debug/tune.lua
---  opens): sliders for every runtime config value with hover help, a
---  target-speed slider and an open-loop voltage slider, and charts. Over CAN
---  it drives one wheel through the cart's service channel (port 6081, the
---  only channel that takes a single-wheel speed and a direct voltage);
---  `serial=/dev/ttyACM0` points the very same window at a module's bench
---  channel instead, with per-phase diagnostics and read-back. The nav window
---  shows the map and the plan, the teleop window drives the cart from the
---  keyboard.
+--  Defaults to ws://127.0.0.1:6080.  ONE window (qml/Main.qml, over the shared
+--  ui/Shell/CartTabs.qml — the very shell a browser mounts) with four tabs:
+--
+--    - the tuner (mods/tuner.lua): sliders for every runtime config value with
+--      hover help, a target-speed slider, an open-loop voltage slider and a
+--      chart. Over CAN it drives one wheel through the cart's service channel
+--      (port 6081, the only channel that takes a single-wheel speed and a
+--      direct voltage); `serial=/dev/ttyACM0` points the same tab at a module's
+--      bench channel, with per-phase diagnostics and read-back. Its
+--      Диагностика button switches to the diagnostics tab.
+--    - teleop: the keyboard drives the cart (arrows/WASD, Space stops).
+--    - the map: the planner's costmap, click-to-plan, map load/dump.
+--    - diagnostics: the module's own output, the counters/trace and recording.
+--
+--  mods/gui_host.lua owns the window end: the cart's namespaces flattened into
+--  the shell's flat `<tab>_<key>` keys, the panels' messages routed back out by
+--  the tab namespace they arrive in, and map files on this machine.
 -- =============================================================================
 
 local i18n        = require "mods.i18n"
 local tuner_mod   = require "mods.tuner"
+local gui_host    = require "mods.gui_host"
 
 -- ---- Command line ------------------------------------------------------------
 -- The engine already split `args`: `key=value` tokens became args.key, bare
@@ -58,128 +66,32 @@ pipe(client.events, function(ev)
     log.info("ws {}: {}", url, ev)
 end)
 
-local navView    = QML { url = "./qml/NavWindow.qml" }
-local teleopView = QML { url = "./qml/TeleopWindow.qml" }
+-- ---- The window --------------------------------------------------------------
+-- The one window, with the tuner's and the diagnostics' own views injected into
+-- it: the shell shows them as tabs, so nothing here opens a window per panel.
+local tuner -- created below; the language throw reaches it through here
 
--- The last map-I/O line is kept as its key and arguments, not as text: a
--- language throw re-renders it instead of leaving the old language on screen.
-local nav_io
-local function nav_status(key, ...)
-    local args = table.pack(...)
-    nav_io = { key = key, args = args }
-    navView { nav = { map_io_status = i18n.fmt(key, table.unpack(args, 1, args.n)) } }
-end
-
--- ---- Language ----------------------------------------------------------------
--- The window chrome switches inside QML, on the Tr singleton every window
--- binds to; what the *models* carry — parameter names and units, nav status
--- lines — is built here in the language mods/i18n.lua holds, so a tumbler throw
--- tells this script which language that is.
-
-local tuner -- created below; the language switch reaches it through here
-
----A language tumbler is a local choice: take it, keep it away from the cart.
----@param msg table message from a view
----@return boolean the message was a language switch
-local function take_lang(msg)
-    local lang = msg.teleop and msg.teleop.lang or msg.nav and msg.nav.lang
-    if lang == nil then return false end
-    if tuner then
+local host = gui_host.new {
+    client = client,
+    i18n = i18n,
+    on_lang = function(lang)
         -- the tuner re-labels its own rows and switches i18n for everything
-        tuner:set_lang(lang)
-    else
-        i18n.set(lang)
-    end
-    if nav_io then
-        local args = nav_io.args
-        nav_status(nav_io.key, table.unpack(args, 1, args.n))
-    end
-    log.info("gui: language {}", i18n.lang)
-    return true
-end
-
--- QML "send" events -> websocket client -> main.lua server.
--- Each view sends through child model branch() nodes, so every outgoing
--- message is already wrapped as {nav = ...} or {teleop = ...}.
-
----The teleop view streams its twist at 20 Hz: forward it untouched, without
----logging every message, but still catch a language switch.
-local function teleop_outgoing(msg)
-    if take_lang(msg) then return nil end
-    return msg
-end
-
-pipe(teleopView, teleop_outgoing, client)
-
--- Map files live on the GUI machine, while mapping runs on the cart. Keep file
--- I/O local and transfer the PNG payload as MsgPack binary over the websocket.
-local pending_map_dump
-local function local_file_path(url)
-    local path = tostring(url):gsub("^file://", "")
-    return (path:gsub("%%(%x%x)", function(hex)
-        return string.char(tonumber(hex, 16))
-    end))
-end
-local function nav_outgoing(msg)
-    if take_lang(msg) then return nil end
-    local nav = msg.nav
-    if not nav then return msg end
-    if nav.load_map_file then
-        local path = local_file_path(nav.load_map_file)
-        local file, err = io.open(path, "rb")
-        if not file then
-            nav_status("map_load_failed", tostring(err))
-            return nil
-        end
-        local payload = bytes(file:read("a"))
-        file:close()
-        nav_status("map_uploading", path)
-        client { nav = { load_map = payload } }
-        return nil
-    end
-    if nav.dump_map_file then
-        pending_map_dump = local_file_path(nav.dump_map_file)
-        nav_status("map_requesting")
-        client { nav = { dump_map = true } }
-        return nil
-    end
-    return msg
-end
-pipe(navView, nav_outgoing, client)
-
--- Route telemetry from the server into the model. Everything arrives already
--- namespaced by node key ({nav = {costmap, path, ...}}, {teleop = ...});
--- applyIncoming routes each inner map to the matching child GuiModel node.
-pipe(client, function(msg)
-    if msg.nav and msg.nav.map_image then
-        if pending_map_dump then
-            local file, err = io.open(pending_map_dump, "wb")
-            if file then
-                file:write(msg.nav.map_image:str())
-                file:close()
-                nav_status("map_saved", pending_map_dump)
-            else
-                nav_status("map_save_failed", tostring(err))
-            end
-            pending_map_dump = nil
-        end
-        msg.nav.map_image = nil
-    end
-    navView(msg)
-    teleopView(msg)
-end)
+        if tuner then tuner:set_lang(lang) else i18n.set(lang) end
+    end,
+}
 
 -- ---- Tuner -------------------------------------------------------------------
--- The bench tuner is the third window, over the transport the operator picked:
--- the cart's service channel (CAN) by default, or a module's bench port with
--- `serial=`. It is the same module and the same window debug/tune.lua opens.
--- Its Diagnostics button opens a second window (counters, the trace dump, the
--- recording controls), so a session here has the same counters the serial
--- launcher has.
+-- The tuner tab, over the transport the operator picked: the cart's service
+-- channel (CAN) by default, or a module's bench port with `serial=`. It is the
+-- same module (and qml/TunerWindow.qml is the same tuner) that debug/tune.lua
+-- opens; here it drives the window's tuner tab and its diagnostics tab instead
+-- of two windows of its own.
 if opts.tune then
     local common = {
         vmax = 10.0,
         wheel = opts.wheel,
+        view = host:ns_view("tuner"),
+        diag_view = host:ns_view("diagwin"),
     }
     if opts.serial then
         common.transport = "serial"
@@ -189,5 +101,12 @@ if opts.tune then
         common.url = service_url()
     end
     tuner = tuner_mod.new(common)
+    host.tuner = tuner
     on_shutdown(function() tuner:park() end)
 end
+
+-- The shell joins at "nothing has arrived yet"; the diagnostics counter goes out
+-- now so that a later press of the tuner's button is a value past the one the
+-- window began at, not the first one it ever saw.
+host:send_root { lang = i18n.lang }
+host:send_root { diagwin_raise = tuner and tuner.diag_raise or 0 }

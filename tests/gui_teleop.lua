@@ -1,7 +1,7 @@
--- Offscreen proof of the shared teleop panel (ui/Panel/TeleopPanel.qml) in its
--- desktop window: keys drive the twist, the panel mirrors the cart's accepted
--- command, the stop organ overrides everything, and the bench mode drives one
--- wheel by name. No hardware, no display.
+-- Offscreen proof of the shared teleop panel (ui/Panel/TeleopPanel.qml) inside
+-- the one window's tab bar: keys drive the twist, the panel mirrors the cart's
+-- accepted command, the stop organ overrides everything, and the bench mode
+-- drives one wheel by name. No hardware, no display.
 --
 --     QT_QPA_PLATFORM=offscreen radapter --gui tests/gui_teleop.lua
 
@@ -9,10 +9,10 @@ local REPO = SCRIPT_DIR .. "/.."
 local SHOTS = os.getenv("TELEOP_SHOT_DIR")
 
 -- a held key streams the twist at the panel's own rate; the panel mirrors the
--- cart through the same model branch the window binds
+-- cart through the flat `teleop_<key>` model keys the shell binds
 
 local qt = QML_Tester()
-local view = QML { url = REPO .. "/qml/TeleopWindow.qml" }
+local view = QML { url = REPO .. "/qml/Main.qml" }
 
 local sent = {}
 pipe(view, function(msg)
@@ -43,8 +43,14 @@ qt:wait(1200)
 qt:set_window(0)
 assert(qt:find("teleopPanel"), "the window does not host the shared teleop panel")
 
+-- teleop is its own tab
+qt:click_item("tabTeleop")
+qt:wait(200)
+assert(qt:prop("teleopTab", "visible") == true, "the teleop tab did not come up")
+
 -- the model the cart publishes: the panel mirrors it, in the GUI language
-view { teleop = { source = "teleop", v = 0.42, omega = -0.125, stopped = false, operator = "keyboard" } }
+view { teleop_source = "teleop", teleop_v = 0.42, teleop_omega = -0.125,
+    teleop_stopped = false, teleop_operator = "keyboard" }
 qt:wait(200)
 assert(tostring(qt:prop("cartVLabel", "text")) == "0.420",
     "the panel does not mirror the cart's linear command: " .. tostring(qt:prop("cartVLabel", "text")))
@@ -88,10 +94,10 @@ qt:key_release("space")
 qt:key_release("left")
 
 -- the stop banner follows the drive arbiter
-view { teleop = { stopped = true } }
+view { teleop_stopped = true }
 qt:wait(200)
 assert(qt:prop("stopBanner", "visible") == true, "the stop banner does not follow the arbiter")
-view { teleop = { stopped = false } }
+view { teleop_stopped = false }
 qt:wait(200)
 assert(qt:prop("stopBanner", "visible") == false, "the stop banner stayed up")
 

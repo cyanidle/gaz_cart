@@ -239,10 +239,13 @@ after(200, function()
     assert(page_response.status == 200, "index status: " .. tostring(page_response.status))
     assert(page_response.body and page_response.body:find('__qc.create("CartTabs"', 1, true),
         "the page mounts the shared tab shell: " .. tostring(page_response.body))
-    assert(page_response.body:find('__qc.bridge(hub.view("tuner"), page)', 1, true),
-        "the tuner namespace lands flat on the page")
-    assert(page_response.body:find('__qc.bridge(hub.view("diagwin"), page, "diagwin")', 1, true),
-        "the diagnostics namespace lands under its own prefix")
+    assert(page_response.body:find('__qc.bridge(hub.view("chrome"), page)', 1, true),
+        "the chrome namespace lands flat on the page (strings and language)")
+    for _, ns in ipairs { "tuner", "teleop", "nav", "diagwin" } do
+        assert(page_response.body:find(
+            ('__qc.bridge(hub.view("%s"), page, "%s")'):format(ns, ns), 1, true),
+            ("the '%s' namespace lands under its own flat prefix"):format(ns))
+    end
     assert(page_response.body:find('href="/theme.css"', 1, true),
         "the page links its stylesheet")
     local theme = http:Get("/theme.css"):await()
@@ -281,7 +284,7 @@ after(200, function()
     pass("params_ru")
 
     -- a value typed on the page rides the service channel as a config write
-    browser { set = { id = config_defs.pid_kp.id, value = 2.5 } }
+    browser { tuner = { set = { id = config_defs.pid_kp.id, value = 2.5 } } }
     local sent = wait_for("the config write", function()
         return find_action("config", "value", 2.5)
     end)
@@ -290,7 +293,7 @@ after(200, function()
 
     -- the read-back button sends the magic reads and the module's answers
     -- re-label the rows the page shows
-    browser { readback = true }
+    browser { tuner = { readback = true } }
     local magic = 0
     wait_for("the magic reads", function()
         magic = 0
@@ -313,7 +316,7 @@ after(200, function()
 
     -- the target slider drives the wheel through the service channel, and the
     -- state snapshot comes back as a chart sample
-    browser { target = 1.5 }
+    browser { tuner = { target = 1.5 } }
     local target = wait_for("the wheel command", function()
         return find_action("wheel", "v", 1.5)
     end)
@@ -328,7 +331,7 @@ after(200, function()
 
     -- the module commands ride the service channel and the verdict lands on
     -- the status line the page shows
-    browser { calibrate = true }
+    browser { tuner = { calibrate = true } }
     local command = wait_for("the calibrate command", function()
         return find_action("command", "code", config_defs.MODULE_CMD_CALIBRATE)
     end)
@@ -347,7 +350,7 @@ after(200, function()
         return find_push("diagwin", "raise")
     end)
     assert(joined.raise == 0, "a fresh cart hands the counter it joins at")
-    browser { open = "diag" }
+    browser { tuner = { open = "diag" } }
     local diag = wait_for("the diagnostics window", function()
         return find_push("diagwin", "status")
     end)
@@ -409,15 +412,16 @@ after(200, function()
     end)
     pass("teleop")
 
-    -- the periodic costmap arrives as base64, byte-exact with the buffer the
-    -- nav stack emitted (the expected string is what Python's base64 module
-    -- makes of fake_costmap(), so the Lua encoder is cross-checked, not fed
-    -- its own output)
+    -- the periodic costmap arrives as `{__bytes: base64}` — the page's runtime
+    -- turns it back into the ArrayBuffer a desktop panel gets — byte-exact with
+    -- the buffer the nav stack emitted (the expected string is what Python's
+    -- base64 module makes of fake_costmap(), so the Lua encoder is
+    -- cross-checked, not fed its own output)
     local costmap = wait_for("the costmap push", function()
-        return find_push("nav", "costmap_b64")
+        return find_push("nav", "costmap")
     end)
-    assert(costmap.costmap_b64 == "UE1BRwQAAAADAAAAAAAAPwAAgL8AAABAAQIDBAUGBwgJCgsM",
-        "costmap base64: " .. tostring(costmap.costmap_b64))
+    assert(costmap.costmap.__bytes == "UE1BRwQAAAADAAAAAAAAPwAAgL8AAABAAQIDBAUGBwgJCgsM",
+        "costmap base64: " .. tostring(costmap.costmap.__bytes))
     pass("costmap")
 
     -- the nav view's commands are transparent on the control channel, and the
@@ -443,9 +447,10 @@ after(200, function()
     assert(ack.status.reached == true and ack.status.rotated == true, "ack shape")
     pass("nav_roundtrip")
 
-    -- map upload: the page reads the file itself and hands its bytes over as
-    -- base64; they must reach the cart as the very same binary
-    browser { nav = { load_map_b64 = "AP/+AQ==", map_file = "bench.pm" } }
+    -- map upload: the page reads the picked file itself and hands its bytes
+    -- over as `{__bytes}` under the URL a desktop would have named; they must
+    -- reach the cart as the very same binary
+    browser { nav = { load_map_file = { __bytes = "AP/+AQ==" }, map_file = "bench.pm" } }
     local uploaded = wait_for("the map upload", function()
         return find_control_nav("load_map")
     end)
@@ -456,28 +461,28 @@ after(200, function()
     end)
     pass("map_load")
 
-    -- map dump: the page asks for the file by name, the dumped image comes
-    -- back as base64 (byte-exact — again Python's answer, not ours) and the
-    -- saved status line names the file
+    -- map dump: the page asks for the file by name and the host hands it back
+    -- as a `download` (a browser cannot write a path — the runtime saves it),
+    -- byte-exact again, and the saved status line names the file
     browser { nav = { dump_map_file = "dump.pm" } }
     wait_for("the dump request", function()
         return find_control_nav("dump_map", true)
     end)
     local image = wait_for("the dumped image", function()
-        return find_push("nav", "map_image_b64")
+        return find_push("nav", "download")
     end)
-    assert(image.map_image_b64 == "iVBORw0KGgogZmFrZSBtYXAgaW1hZ2U=",
-        "image base64: " .. tostring(image.map_image_b64))
+    assert(image.download.name == "dump.pm", "the download names the file")
+    assert(image.download.data.__bytes == "iVBORw0KGgogZmFrZSBtYXAgaW1hZ2U=",
+        "image base64: " .. tostring(image.download.data.__bytes))
     wait_for("the saved status", function()
         local line = find_push("nav", "map_io_status")
         return line.map_io_status:find("dump.pm", 1, true) and line or nil
     end)
     pass("map_dump")
 
-    -- a language throw wrapped in a teleop message switches the model the way
-    -- the desktop LangSwitch does, and never rides to the cart: no teleop
-    -- message on the control channel may carry it
-    browser { teleop = { lang = "ru" } }
+    -- a language throw switches the model the way the desktop tumbler does, and
+    -- never rides to the cart: no message on the control channel may carry it
+    browser { lang = "ru" }
     wait_for("the Russian rows again", function()
         local found = find_push("tuner", "params")
         local row = found and find_param(found.params, config_defs.pid_kp.id)

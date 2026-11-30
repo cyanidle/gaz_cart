@@ -75,20 +75,19 @@ end
 
 -- every window's texts are in the table, and every used key exists
 local qml_files = {
-    "qml/LangSwitch.qml", "qml/ParamHelp.qml", "qml/Tuner.qml", "qml/TunerWindow.qml",
+    "qml/Main.qml", "qml/ParamHelp.qml", "qml/Tuner.qml", "qml/TunerWindow.qml",
     "qml/Diag.qml", "qml/DiagWindow.qml",
-    "qml/Nav.qml", "qml/NavWindow.qml", "qml/Teleop.qml", "qml/TeleopWindow.qml",
 }
 
 -- the shared UI the desktop windows and the browser page both load; the shell
--- is the browser page's tab bar
+-- is the chrome both front ends mount
 local shared_files = {
     "ui/Panel/TunerPanel.qml", "ui/Panel/DiagPanel.qml", "ui/Panel/TeleopPanel.qml",
     "ui/Panel/NavPanel.qml",
     "ui/Shell/CartTabs.qml",
     "ui/Widget/ParamRow.qml", "ui/Widget/ParamHelp.qml", "ui/Widget/Slider.qml",
     "ui/Widget/NumField.qml", "ui/Widget/Chart.qml", "ui/Widget/Button.qml",
-    "ui/Widget/TextField.qml",
+    "ui/Widget/TextField.qml", "ui/Widget/LangSwitch.qml",
 }
 
 

@@ -56,6 +56,7 @@ Item {
         case Qt.Key_D: case Qt.Key_Right: panel.keyRight = true; break;
         case Qt.Key_Space: panel.keyStop = true; break;
         }
+        panel.updateTwist();
         event.accepted = true;
     }
 
@@ -67,8 +68,15 @@ Item {
         case Qt.Key_D: case Qt.Key_Right: panel.keyRight = false; break;
         case Qt.Key_Space: panel.keyStop = false; break;
         }
+        panel.updateTwist();
         event.accepted = true;
     }
+
+    /// A key is down: the twist streams at the timer's rate while that is true
+    /// and stops when it is not, so an idle panel (and a tab that is not up)
+    /// puts nothing on the model.
+    property bool keyHeld: panel.keyForward || panel.keyBackward
+        || panel.keyLeft || panel.keyRight || panel.keyStop;
 
     function updateTwist() {
         var v = 0;
@@ -91,18 +99,19 @@ Item {
         }
     }
 
-    /// Stream the command while keys are held (and the stop once they are not).
+    /// Stream the twist while a key is down: the key handlers send the first
+    /// command and the stop, the timer keeps the stream going in between.
     Timer {
         interval: 50;
-        running: true;
+        running: panel.keyHeld;
         repeat: true;
         onTriggered: { panel.updateTwist() }
     }
 
     function setSingleWheel(on) {
         panel.singleWheel = on;
-        if (panel.send)
-            panel.send({ action: "wheel", wheel: on ? panel.singleWheelName : "", v: 0 });
+        if (!panel.send) return;
+        panel.send({ action: "wheel", wheel: on ? panel.singleWheelName : "", v: 0 });
     }
 
     function pickWheel(name) {

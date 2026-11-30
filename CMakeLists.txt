@@ -110,5 +110,17 @@ if(NOT CMAKE_CROSSCOMPILING AND TARGET radapter)
             COMMAND ${CMAKE_COMMAND} -E env QT_QPA_PLATFORM=offscreen
                 $<TARGET_FILE:radapter> --gui ${CMAKE_CURRENT_SOURCE_DIR}/tests/gui_nav.lua)
         set_tests_properties(gui_nav PROPERTIES TIMEOUT 120)
+        # The one window: four tabs over the shared shell, the tuner's wheel
+        # selector, the diagnostics tab its own button raises, the tumbler.
+        add_test(NAME gui_main
+            COMMAND ${CMAKE_COMMAND} -E env QT_QPA_PLATFORM=offscreen
+                $<TARGET_FILE:radapter> --gui ${CMAKE_CURRENT_SOURCE_DIR}/tests/gui_main.lua)
+        set_tests_properties(gui_main PROPERTIES TIMEOUT 120)
+        # The desktop host: the cart's namespaces flattened into the shell, the
+        # panels' messages routed back out, the language kept on this side.
+        add_test(NAME gui_host
+            COMMAND ${CMAKE_COMMAND} -E env QT_QPA_PLATFORM=offscreen
+                $<TARGET_FILE:radapter> --gui ${CMAKE_CURRENT_SOURCE_DIR}/tests/gui_host.lua)
+        set_tests_properties(gui_host PROPERTIES TIMEOUT 120)
     endif()
 endif()
