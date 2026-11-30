@@ -90,15 +90,22 @@ Item {
         ctx.fillText(hi.toFixed(2), 4, y1 + 4);
         ctx.fillText(((lo + hi) / 2).toFixed(2), 4, (y0 + y1) / 2 + 4);
         ctx.fillText(lo.toFixed(2), 4, y0 + 4);
-        ctx.fillText("0", x0, y0 + 14);
+        // the time axis runs from the oldest sample (left) to now (right)
+        ctx.fillText("-" + Math.round(span), x0, y0 + 14);
         ctx.fillText("-" + Math.round(span / 2), (x0 + x1) / 2 - 6, y0 + 14);
-        ctx.fillText("-" + Math.round(span), x1 - 18, y0 + 14);
+        ctx.fillText("0", x1 - 8, y0 + 14);
 
         ctx.fillStyle = "#333333";
         ctx.font = "bold 11px sans-serif";
         ctx.fillText(chart.title, x0, 12);
-        if (chart.unitLabel)
-            ctx.fillText(chart.unitLabel, 2, y0 - 4);
+        if (chart.unitLabel) {
+            // the axis unit sits on the title line, right-aligned in the plot
+            ctx.fillStyle = "#888888";
+            ctx.font = "10px sans-serif";
+            ctx.fillText(chart.unitLabel, x1 - ctx.measureText(chart.unitLabel).width, 12);
+            ctx.fillStyle = "#333333";
+            ctx.font = "bold 11px sans-serif";
+        }
         var legendX = x0 + ctx.measureText(chart.title).width + 14;
         ctx.font = "10px sans-serif";
         for (var l = 0; l < series.length; l++) {

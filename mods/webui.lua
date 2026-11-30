@@ -1,8 +1,12 @@
 -- =============================================================================
---  Browser GUI host: serves the **shared** GUI (ui/Panel/TunerPanel.qml, the very
---  file the desktop tuner window hosts) through radapter's QmlPage worker and
---  bridges it to cart.lua's websockets, so a client machine needs nothing but a
---  browser: no radapter, no Qt, no install.
+--  Browser GUI host: serves the **shared** GUI through radapter's QmlPage
+--  worker and bridges it to cart.lua's websockets, so a client machine needs
+--  nothing but a browser: no radapter, no Qt, no install.
+--
+--  The page is ui/Shell/CartTabs.qml — a tab bar over the shared panels in ui/
+--  (the very files the desktop windows host), so one QML codebase serves both.
+--  Its look is ui/webui.css, served as /theme.css: the QML carries the
+--  structure and the model bindings, the stylesheet the styling.
 --
 --  cart.lua starts it in-process once its own websockets are up, so
 --  `radapter cart.lua can0` is the whole stack, page included, and `no-webui=1`
@@ -11,12 +15,14 @@
 --  over loopback websockets — the same path a remote page takes, so nothing is
 --  special-cased.
 --
---  The panel speaks the tuner model's own property names (params, status,
---  target_max_rad_s, max_voltage, min_voltage, readback, lang, diag), so the
---  page is bound to the hub key for key by radapter's `__qc.bridge` — no shell
---  QML at all. The chrome strings travel as `{tuner={strings={ru=…,en=…}}}`,
---  read from qml/Tr/Tr.qml (mods/ui_strings.lua), so the desktop table is the
---  browser table too.
+--  Each panel speaks its own model's property names (the tuner's params, status,
+--  target_max_rad_s, max_voltage, min_voltage, readback, lang, diag; the
+--  diagnostics window's text, log_path, log_active, counters, status), so
+--  radapter's `__qc.bridge` binds the hub key for key: the tuner namespace lands
+--  flat, the diagnostics one under the `diagwin_` prefix its tab reads. The
+--  chrome strings travel as `{tuner={strings={ru=…,en=…}}}`, read from
+--  qml/Tr/Tr.qml (mods/ui_strings.lua), so the desktop table is the browser
+--  table too.
 --
 --  The tuner logic stays in mods/tuner.lua: this module injects the tuner with
 --  hub views instead of local windows (Tuner.new{view=…, diag_view=…}), so the
@@ -29,7 +35,8 @@
 --  windows, with the binary payloads (costmap, map image) carried as base64 so
 --  they survive the json hub — the file the desktop FileDialog picked is read
 --  by the page itself instead, and saved back through a browser download.
---  Their panels are not migrated into ui/ yet: the browser page shows the tuner.
+--  Their panels are not migrated into ui/ yet, so the page shows the tuner and
+--  diagnostics tabs only.
 --  Nothing here knows a parameter or a planner: params, hover help, status
 --  lines and both languages ride the model from Lua, exactly as they do into
 --  the desktop windows.
@@ -50,6 +57,8 @@ local M = {}
 ---@field wheel string? wheel the tuner starts on (default "fl")
 ---@field dir string? repository dir holding ui/ and qml/ (default SCRIPT_DIR)
 ---@field title string? the page title (default "gaz cart")
+---@field theme string? the page stylesheet served as /theme.css (default
+---                    `<dir>/ui/webui.css`; the QML carries no look of its own)
 
 ---@class Webui
 ---@field http table the HttpServer worker serving the page
@@ -85,10 +94,16 @@ function M.start(opts)
 
     local http = HttpServer { port = opts.http, host = host }
     local page = QmlPage {
-        url = dir .. "/ui/Panel/TunerPanel.qml",
+        -- the shell: a tab bar over the shared panels, each fed its own hub
+        -- model (the desktop hosts the same panel files in its own windows)
+        url = dir .. "/ui/Shell/CartTabs.qml",
         title = opts.title or "gaz cart",
         hub = opts.gui,
         view = "tuner",
+        views = { diagwin = "diagwin" },
+        -- the page's look, kept out of the QML: a stylesheet served as
+        -- /theme.css (its rules override the runtime's base ones)
+        theme = opts.theme or (dir .. "/ui/webui.css"),
     }
     http:Route("/", page:CreateHttpHandler())
 

@@ -1,0 +1,204 @@
+/* The browser page's look — the shared QML carries the structure and the model
+ * bindings only, so the page can be styled here without touching ui/.
+ *
+ * QmlPage serves this file as /theme.css and links it after the runtime, so its
+ * rules override the runtime's base rules; `!important` wins over the inline
+ * styles the shared widgets set for their own (desktop) look. Hooks:
+ *
+ *   .qc-c-<Component>        a component instance (Button, NumField, Slider…)
+ *   [data-qc-name="<name>"]  an element with that objectName in the QML
+ *   .qc-pressed              a component whose `pressed` is true right now
+ *   .qc-Rectangle / -Text / -TextInput / -Chart   the base types
+ */
+
+html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    /* the page owns its scrolling: the parameter list and the log scroll inside
+       their own frames, so the window itself never grows a scrollbar (which
+       would also shrink the viewport under the layout) */
+    overflow: hidden;
+    background: #eef1f5;
+    color: #1f2937;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+}
+
+#app {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    background: #eef1f5;
+}
+
+/* ---- text ---------------------------------------------------------------- */
+
+.qc-Text {
+    color: #1f2937;
+    line-height: 1.35;
+}
+
+.qc-Text[data-qc-name="telemetryLabel"] {
+    color: #475569 !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.qc-Text[data-qc-name="tuneStatusLabel"] {
+    color: #64748b !important;
+}
+
+/* ---- the speed chart: a card, its own axis labels are painted by the canvas */
+
+.qc-Chart {
+    background: #ffffff;
+    border: 1px solid #dbe2ea;
+    border-radius: 10px;
+    /* the canvas paints its own white, square interior: clip it to the card */
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+
+/* ---- buttons ------------------------------------------------------------- */
+
+.qc-c-Button .qc-Rectangle {
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 7px !important;
+    box-shadow: 0 1px 1px rgba(16, 24, 40, 0.04);
+}
+
+.qc-c-Button .qc-Text {
+    color: #334155 !important;
+    font-weight: 500;
+}
+
+.qc-c-Button:hover .qc-Rectangle {
+    background-color: #f8fafc !important;
+    border-color: #94a3b8 !important;
+}
+
+.qc-c-Button.qc-pressed .qc-Rectangle {
+    background-color: #1d4ed8 !important;
+    border-color: #1d4ed8 !important;
+}
+
+.qc-c-Button.qc-pressed .qc-Text {
+    color: #ffffff !important;
+}
+
+/* the four actions an operator actually presses: read-back and calibrate lead */
+
+.qc-c-Button[data-qc-name="readbackBtn"] .qc-Rectangle,
+.qc-c-Button[data-qc-name="calibrateBtn"] .qc-Rectangle {
+    background-color: #2f6feb !important;
+    border-color: #2f6feb !important;
+}
+
+.qc-c-Button[data-qc-name="readbackBtn"] .qc-Text,
+.qc-c-Button[data-qc-name="calibrateBtn"] .qc-Text {
+    color: #ffffff !important;
+}
+
+.qc-c-Button[data-qc-name="readbackBtn"]:hover .qc-Rectangle,
+.qc-c-Button[data-qc-name="calibrateBtn"]:hover .qc-Rectangle {
+    background-color: #1d4ed8 !important;
+    border-color: #1d4ed8 !important;
+}
+
+.qc-c-Button[data-qc-name="resetBtn"] .qc-Text,
+.qc-c-Button[data-qc-name="driverResetBtn"] .qc-Text {
+    color: #b42318 !important;
+}
+
+/* ---- numeric fields ------------------------------------------------------ */
+
+.qc-c-NumField .qc-Rectangle {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 7px !important;
+}
+
+.qc-c-NumField .qc-TextInput {
+    color: #0f172a !important;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+}
+
+.qc-c-NumField:focus-within .qc-Rectangle {
+    border-color: #2f6feb !important;
+    box-shadow: 0 0 0 3px rgba(47, 111, 235, 0.16);
+}
+
+.qc-c-NumField .qc-MouseArea {
+    cursor: text;
+}
+
+/* ---- sliders: track, fill, handle --------------------------------------- */
+
+.qc-c-Slider > .qc-Rectangle:nth-of-type(1) {
+    background-color: #dbe2ea !important;
+    border-radius: 3px !important;
+}
+
+.qc-c-Slider > .qc-Rectangle:nth-of-type(2) {
+    background-color: #2f6feb !important;
+    border-radius: 3px !important;
+}
+
+.qc-c-Slider > .qc-Rectangle:nth-of-type(3) {
+    background-color: #ffffff !important;
+    border: 2px solid #2f6feb !important;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.25);
+}
+
+.qc-c-Slider.qc-pressed > .qc-Rectangle:nth-of-type(3) {
+    border-color: #1d4ed8 !important;
+    box-shadow: 0 0 0 4px rgba(47, 111, 235, 0.18);
+}
+
+.qc-c-Slider .qc-MouseArea {
+    cursor: pointer;
+}
+
+/* ---- parameter rows: one card per parameter ----------------------------- */
+
+.qc-c-ParamRow {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+}
+
+.qc-c-ParamRow .qc-Text {
+    color: #334155;
+}
+
+/* the hover-help marker of a row */
+.qc-c-ParamHelp .qc-Text {
+    color: #64748b !important;
+}
+
+/* ---- the scrollback and the parameter list ------------------------------ */
+
+.qc-Flickable {
+    /* vertical scrolling only: the frame's own scrollbar would otherwise take
+       width from the content, which is sized to the frame and needs no
+       horizontal scroll of its own */
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+.qc-Flickable::-webkit-scrollbar {
+    width: 8px;
+}
+
+.qc-Flickable::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}

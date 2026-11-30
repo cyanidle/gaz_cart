@@ -40,6 +40,9 @@ Item {
     property int rowLabelWidth: 200;
     property int rowFieldWidth: 90;
     property int rowUnitWidth: 80;
+    /// Breathing room at the panel's edges: the panel fills whatever the shell
+    /// gives it (a window, the browser viewport), so the margin belongs here.
+    property int pageMargin: 12;
 
     onParamsChanged: { panel.syncParams() }
     onLangChanged: { panel.buildSeries() }
@@ -118,7 +121,9 @@ Item {
         anchors.top: panel.top;
         anchors.left: panel.left;
         anchors.right: panel.right;
-        anchors.topMargin: 8;
+        anchors.topMargin: panel.pageMargin;
+        anchors.leftMargin: panel.pageMargin;
+        anchors.rightMargin: panel.pageMargin;
         height: 190;
         samples: panel.history;
         series: panel.speedSeries;
@@ -133,6 +138,8 @@ Item {
         anchors.left: panel.left;
         anchors.right: panel.right;
         anchors.topMargin: 10;
+        anchors.leftMargin: panel.pageMargin;
+        anchors.rightMargin: panel.pageMargin;
         spacing: 8;
 
         Text {
@@ -192,6 +199,8 @@ Item {
         anchors.left: panel.left;
         anchors.right: panel.right;
         anchors.topMargin: 8;
+        anchors.leftMargin: panel.pageMargin;
+        anchors.rightMargin: panel.pageMargin;
         spacing: 8;
 
         Text {
@@ -251,6 +260,8 @@ Item {
         anchors.left: panel.left;
         anchors.right: panel.right;
         anchors.topMargin: 8;
+        anchors.leftMargin: panel.pageMargin;
+        anchors.rightMargin: panel.pageMargin;
         spacing: 8;
 
         Text {
@@ -300,6 +311,8 @@ Item {
         anchors.left: panel.left;
         anchors.right: panel.right;
         anchors.topMargin: 8;
+        anchors.leftMargin: panel.pageMargin;
+        anchors.rightMargin: panel.pageMargin;
         spacing: 8;
 
         Button {
@@ -349,6 +362,8 @@ Item {
         anchors.left: panel.left;
         anchors.right: panel.right;
         anchors.topMargin: 8;
+        anchors.leftMargin: panel.pageMargin;
+        anchors.rightMargin: panel.pageMargin;
         anchors.bottomMargin: 4;
 
         Column {
@@ -381,6 +396,8 @@ Item {
         anchors.left: panel.left;
         anchors.right: panel.right;
         anchors.bottomMargin: 4;
+        anchors.leftMargin: panel.pageMargin;
+        anchors.rightMargin: panel.pageMargin;
         text: panel.status ? panel.status : panel.tr.t("tune_no_telemetry");
         color: "#555555";
         font.pixelSize: 12;
@@ -392,6 +409,9 @@ Item {
         anchors.bottom: panel.bottom;
         anchors.left: panel.left;
         anchors.right: panel.right;
+        anchors.bottomMargin: panel.pageMargin;
+        anchors.leftMargin: panel.pageMargin;
+        anchors.rightMargin: panel.pageMargin;
         wrapMode: Text.WordWrap;
         color: "#444444";
         font.pixelSize: 12;

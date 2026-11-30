@@ -237,13 +237,21 @@ after(200, function()
     local http = Http { base_url = ("http://127.0.0.1:%d"):format(HTTP_PORT), response_format = "text" }
     local page_response = http:Get("/"):await()
     assert(page_response.status == 200, "index status: " .. tostring(page_response.status))
-    assert(page_response.body and page_response.body:find('__qc.create("TunerPanel"', 1, true),
-        "the page mounts the shared panel: " .. tostring(page_response.body))
-    assert(page_response.body:find("__qc.bridge(view, page)", 1, true),
-        "the page binds the hub to the panel")
+    assert(page_response.body and page_response.body:find('__qc.create("CartTabs"', 1, true),
+        "the page mounts the shared tab shell: " .. tostring(page_response.body))
+    assert(page_response.body:find('__qc.bridge(hub.view("tuner"), page)', 1, true),
+        "the tuner namespace lands flat on the page")
+    assert(page_response.body:find('__qc.bridge(hub.view("diagwin"), page, "diagwin")', 1, true),
+        "the diagnostics namespace lands under its own prefix")
+    assert(page_response.body:find('href="/theme.css"', 1, true),
+        "the page links its stylesheet")
+    local theme = http:Get("/theme.css"):await()
+    assert(theme.status == 200 and tostring(theme.body):find(".qc-c-Button", 1, true),
+        "the theme is served: " .. tostring(theme.status))
     local script = http:Get("/app.js"):await()
     assert(script.status == 200, "app.js status: " .. tostring(script.status))
-    for _, name in ipairs { "TunerPanel", "Slider", "NumField", "ParamRow", "Chart" } do
+    for _, name in ipairs { "CartTabs", "TunerPanel", "DiagPanel", "TextField", "Slider",
+                            "NumField", "ParamRow", "Chart" } do
         assert(script.body:find('__qc.def("' .. name .. '"', 1, true),
             ("the page carries the '%s' component"):format(name))
     end

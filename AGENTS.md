@@ -46,9 +46,12 @@ tree dirty — every coherent step lands in a commit before you move on:
   every interface by default), and `no-webui=1` leaves the page out — a bring-up
   that wants no extra listeners. That is the **only** web GUI entry point: the
   page is useless without the cart it binds to.
-- `mods/webui.lua` — the browser GUI host: serves the shared `ui/Panel/TunerPanel.qml`
-  as a page through radapter's `QmlPage`, runs the json hub the pages connect to,
-  and bridges both to the cart's own two websockets over loopback.
+- `mods/webui.lua` — the browser GUI host: serves `ui/Shell/CartTabs.qml` — a tab
+  bar over the shared `ui/Panel/` files the desktop windows host — as a page
+  through radapter's `QmlPage`, runs the json hub the pages connect to, and
+  bridges both to the cart's own two websockets over loopback. The page's look is
+  `ui/webui.css`, served as `/theme.css` (`theme=` overrides it): the QML carries
+  the structure, the theme the styling.
 - `mods/odometry.lua` — diff-drive odometry from per-wheel linear velocity.
 - `mods/config_defs.lua` — single source of truth for runtime-tunable config values,
   shared by `cart.lua` and the tuner. **Keep the `id`s in sync with the
@@ -81,8 +84,11 @@ tree dirty — every coherent step lands in a commit before you move on:
   as well). **A second window comes with it**: `qml/DiagWindow.qml` →
   `qml/Diag.qml`, opened by the tuner's own **Диагностика / Diagnostics button**
   (`mods/tuner.lua` creates it on the first press and raises it afterwards), so
-  both entry points get it. The module's own output — the `K` counters, the `W`
-  loop-trace dump, EEPROM and boot lines (`# …`) — lands in its scrollback, which
+  both entry points get it. Its view is `ui/Panel/DiagPanel.qml` — the very file
+  the browser page shows as its second tab — so `qml/Diag.qml` keeps only the
+  window's language seed and model keys. The module's own output — the `K`
+  counters, the `W` loop-trace dump, EEPROM and boot lines (`# …`) — lands in its
+  scrollback, which
   is why the counters/trace buttons live there and not in the tuner's status bar;
   the same window starts and stops **recording** (what the transport delivers: the
   module's lines on serial, one JSON object per `{state}` snapshot over CAN, which
@@ -111,17 +117,24 @@ tree dirty — every coherent step lands in a commit before you move on:
 - `gui.lua` — tuning GUI: the tuner window plus the nav and teleop views;
   connects to `cart.lua`'s websockets from another host.
 - `ui/` — the QML sources **both** front ends share: `Widget/` (Slider,
-  NumField, Button, Chart, ParamRow, ParamHelp) and `Panel/TunerPanel.qml`, the
-  tuner view. They are plain Qt Quick files: the desktop `qml/Tuner.qml` is now
-  a thin shell (wheel selector, source line, language tumbler, the serial bench's
-  aux chart) hosting the shared panel over the GuiModel, and `cart.lua` (through
-  `mods/webui.lua`) serves the very same panel as a browser page through
-  radapter's `QmlPage` + hub bridge. See `docs/qml-web.md` for the dialect both accept (anchors to `parent`
+  NumField, TextField, Button, Chart, ParamRow, ParamHelp), `Panel/TunerPanel.qml`
+  and `Panel/DiagPanel.qml`, and `Shell/CartTabs.qml` — the browser page's tab bar
+  over those two panels. They are plain Qt Quick files: the desktop
+  `qml/Tuner.qml`/`qml/Diag.qml` are thin shells hosting one shared panel each
+  (wheel selector, source line, language tumbler and the serial bench's aux chart
+  live in `Tuner.qml`), and `cart.lua` (through `mods/webui.lua`) serves the very
+  same panels behind one tab bar through radapter's `QmlPage` + hub bridge — one
+  hub namespace per tab (`view="tuner"` flat, `views={diagwin="diagwin"}`
+  prefixed). See `docs/qml-web.md` for the dialect both accept (anchors to `parent`
   or a sibling id, Row/Column, Repeater/ListModel, Canvas paint, lazy bindings;
   no object literals inside a binding, no Qt Quick Controls in a shared file,
   and **every value ends with `;`** — the engine rejects an unterminated one).
-  `tests/qml_ui.lua` compiles the shared tree; `tests/gui_tuner.lua` drives the
-  desktop window, `tests/webgui_bridge.lua` the bridge.
+  Styling is **not** in the QML: `ui/webui.css` is the browser theme (every base
+  type keeps `qc-<Type>`, every component instance also gets `qc-c-<Name>`,
+  `objectName` → `data-qc-name`, `pressed` → `qc-pressed`, so the theme can target
+  any of them and override with `!important`). `tests/qml_ui.lua` compiles the
+  shared tree, `tests/gui_tuner.lua`/`tests/gui_diag.lua` drive the desktop
+  windows, `tests/webgui_bridge.lua` the bridge and the served theme.
 - `plugins/joystick/` — native `gaz_joystick` plugin: a HID **source** worker for the
   Universal RC Joystick (`/dev/hidraw*`) that emits `{axes, buttons, raw}`.
   `nodes/joystick.lua` turns it into a drive source (throttle on one axis, turn

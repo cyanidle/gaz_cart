@@ -80,11 +80,14 @@ local qml_files = {
     "qml/NavView.qml", "qml/NavWindow.qml", "qml/TeleopView.qml", "qml/TeleopWindow.qml",
 }
 
--- the shared UI the desktop windows and the browser page both load
+-- the shared UI the desktop windows and the browser page both load; the shell
+-- is the browser page's tab bar
 local shared_files = {
-    "ui/Panel/TunerPanel.qml",
+    "ui/Panel/TunerPanel.qml", "ui/Panel/DiagPanel.qml",
+    "ui/Shell/CartTabs.qml",
     "ui/Widget/ParamRow.qml", "ui/Widget/ParamHelp.qml", "ui/Widget/Slider.qml",
     "ui/Widget/NumField.qml", "ui/Widget/Chart.qml", "ui/Widget/Button.qml",
+    "ui/Widget/TextField.qml",
 }
 
 

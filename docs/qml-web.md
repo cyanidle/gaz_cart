@@ -1,16 +1,19 @@
 # One QML codebase for the desktop GUI and the browser
 
-Status: **landed for the tuner**. `ui/Panel/TunerPanel.qml` and its `ui/Widget/`
-sources are the file the desktop tuner window hosts *and* the page `cart.lua`
-serves itself (`mods/webui.lua`) — one QML codebase, two thin shells. The
-remaining panels (diagnostics, teleop, nav) still have a desktop file each and no
-browser page; the mechanism they need is in place.
+Status: **landed for the tuner and the diagnostics panel**. `ui/Panel/`,
+`ui/Widget/` and `ui/Shell/` are the files both front ends load: the desktop
+windows host one panel each, and the page `cart.lua` serves itself
+(`mods/webui.lua`) puts both panels behind a tab bar. One QML codebase, thin
+shells, and the page's look in a stylesheet (`ui/webui.css`) rather than in the
+QML. Teleop and nav still have a desktop file each and no browser panel; the
+mechanism they need is in place.
 
 Verified both ways on this tree: `QT_QPA_PLATFORM=offscreen radapter --gui
 tests/gui_tuner.lua` drives the real window (service channel, wheel switch,
-hover help, typed values, module commands) and prints `gui_tuner: ok`; a fake
-cart plus `mods/webui.lua` started the way `cart.lua` starts it, then headless
-Chrome screenshots the same served panel with live parameters, values and the
+hover help, typed values, module commands) and prints `gui_tuner: ok`, and
+`tests/gui_diag.lua` does the same for the diagnostics window; a fake cart plus
+`mods/webui.lua` started the way `cart.lua` starts it, then headless Chrome
+screenshots the served page with live parameters, values, the two tabs and the
 Russian status line, no console errors. `ctest` 35/35 in the GUI build, 23/23 in
 a fresh `RADAPTER_GUI=OFF` configure.
 
@@ -33,6 +36,11 @@ The subset Qt Quick and qmlcore both accept, verified file by file:
   Qt-only enums on shared types (use `TextInput.AlignHCenter`-style names — the
   runtime provides them), and never name a function parameter like a property
   (parameters are not qualified, properties are).
+- A method may call another method of the same component **unqualified**
+  (`applyValue` calling `clampToStep`, as `ui/Widget/Slider.qml` does): the
+  compiler reaches it through the component's root, which is the object QML
+  resolves it on. A helper a method declares in its own body is a local function
+  and stays one.
 
 Platform-specific parts stay thin and live in the shells: the file dialogs of
 the nav view, the web's browser download, the desktop's serial-only diagnostics.
@@ -45,27 +53,55 @@ Desktop (`qml/`): `TunerWindow.qml`, `DiagWindow.qml`, `TeleopWindow.qml`,
 `NavWindow.qml` shells, `Tuner.qml` (602), `Diag.qml`, `TeleopView.qml`,
 `NavView.qml`, `ParamHelp.qml`, `LangSwitch.qml`, `Num/`, `Tr/`.
 
-Shared (`ui/`): `Widget/{Slider,NumField,Button,Chart,ParamRow,ParamHelp}.qml`,
-`Panel/TunerPanel.qml`.
+Shared (`ui/`): `Widget/{Slider,NumField,TextField,Button,Chart,ParamRow,ParamHelp}.qml`,
+`Panel/TunerPanel.qml`, `Panel/DiagPanel.qml`, `Shell/CartTabs.qml` (the browser
+page's tab bar), and `webui.css` (the page's theme).
 
-Browser: `mods/webui.lua` serves `ui/Panel/TunerPanel.qml` through `QmlPage` over
-the json hub — the same file the desktop window hosts. `cart.lua` starts it
-in-process, so `radapter cart.lua can0` is the whole stack and `no-webui=1`
-leaves the page out; there is no standalone launcher, because a page without the
-cart binds to nothing. The old `web/src` pureqml tree is retired and nothing
-serves it any more.
+Browser: `mods/webui.lua` serves `ui/Shell/CartTabs.qml` through `QmlPage` over
+the json hub — the tab bar over the panels the desktop windows host, one hub
+namespace per tab. `cart.lua` starts it in-process, so `radapter cart.lua can0`
+is the whole stack and `no-webui=1` leaves the page out; there is no standalone
+launcher, because a page without the cart binds to nothing. The old `web/src`
+pureqml tree is retired and nothing serves it any more.
+
+## The page's look: a theme, not QML styling
+
+A shared file must look right in a Qt Quick window, where a stylesheet does not
+exist, so it carries the structure and the *model* only: no palette of its own
+beyond the geometry it needs. What the browser page looks like comes from
+`ui/webui.css`, served by `QmlPage` as `/theme.css` and linked after the runtime,
+so a theme rule wins over the runtime's base rules. `!important` wins over the
+inline styles a shared widget sets for its desktop look.
+
+The hooks a theme has (applied by `radapter/src/qmlcore/runtime.js`):
+
+| Hook | Means |
+|------|-------|
+| `.qc-<Type>` | the base type: `Rectangle`, `Text`, `TextInput`, `Chart`, `Flickable`, … |
+| `.qc-c-<Name>` | a *component instance* (`qc-c-Button`, `qc-c-Slider`, `qc-c-ParamRow`) |
+| `[data-qc-name="<objectName>"]` | one element by the `objectName` its QML gives it |
+| `.qc-pressed` | a component whose `pressed` property is true right now |
+
+`QmlPage{theme=…}` picks the file (`mods/webui.lua` defaults it to
+`<dir>/ui/webui.css`), so a deployment can ship its own theme instead. Per
+platform the panel tree is identical; only the shell differs — a window, or a
+tab bar.
 
 ## Target layout
 
 ```
 ui/                         shared QML sources, compiled by BOTH platforms
   Panel/TunerPanel.qml      one panel = one shared file (view only)
-  Panel/DiagPanel.qml       (next)
+  Panel/DiagPanel.qml       the same for the diagnostics view
   Panel/TeleopPanel.qml     (next)
   Panel/NavPanel.qml        (next)
-  Widget/ParamRow.qml  Slider.qml  NumField.qml  ParamHelp.qml  Chart.qml  Button.qml
+  Shell/CartTabs.qml        the browser page: a tab bar over the panels
+  Widget/ParamRow.qml  Slider.qml  NumField.qml  TextField.qml
+  Widget/ParamHelp.qml  Chart.qml  Button.qml
+  webui.css                 the browser theme (no styling in the QML)
 qml/                        desktop shells (thin)
   TunerWindow.qml           ApplicationWindow + shared TunerPanel{view: …}
+  DiagWindow.qml            ApplicationWindow + shared DiagPanel{view: …}
 mods/webui.lua              browser host: QmlPage over ui/ + the json hub,
                             started by cart.lua (the only entry point)
 ```
@@ -78,11 +114,23 @@ panel.send(msg)                                        the panel's commands
 panel.params, panel.status, panel.wheel, panel.history
 panel.targetMax, panel.maxVoltage, panel.minVoltage, panel.canReadBack
 panel.lang                                             chrome language
+panel.pageMargin                                       the shell's edge inset
 ```
 
 `send()` and the model text stay Lua-side, exactly as today: the desktop shell
 binds them to the GuiModel (`model.send(msg)`), the browser shell to the json
 hub view (`view.send(msg)`).
+
+A page with **several** panels gets one hub namespace per panel: `QmlPage{view =
+"tuner", views = {diagwin = "diagwin"}}` bridges the tuner's keys flat
+(`page.params`, `page.tr`, `page.send`) and the diagnostics ones under their
+prefix (`page.diagwin_text`, `page.diagwin_send`, …). The shell then hands each
+panel the keys of its own namespace — `ui/Shell/CartTabs.qml` is exactly that,
+plus the tab switch. The tuner's diagnostics **raise** counter, which a desktop
+window turns into "show and raise", becomes "switch to the diagnostics tab" —
+but only when it *grows* past the value the page joined with, because the cart
+sends its current counter with the first state and a page that loads after an
+earlier session must not start on the diagnostics tab.
 
 ## Sharing mechanism
 
@@ -133,8 +181,11 @@ The engine side has three pieces:
    pushed from `qml/Tr/Tr.qml` (`mods/ui_strings.lua`); `web/src` is gone. The
    host lives in `mods/webui.lua` and `cart.lua` starts it in-process
    (`no-webui=1` opts out, `webui-host=` picks the bind address).
-4. `DiagPanel`, then `TeleopPanel` (DOM keyboard events vs Qt `keyDown` stay in
-   the shells), then `NavPanel` (canvas + file dialogs, the shells keep the I/O)
+4. ~~`DiagPanel`~~ done — `ui/Panel/DiagPanel.qml` is the desktop diagnostics
+   window's view and the browser page's second tab; `qml/Diag.qml` keeps the
+   language seed and the model keys. Next: `TeleopPanel` (DOM keyboard events vs
+   Qt `keyDown` stay in the shells), then `NavPanel` (canvas + file dialogs, the
+   shells keep the I/O)
 5. ~~packaging: ship `ui/` next to `qml/` in the gui DEB~~ done
    (`cmake/Packaging.cmake`, `tests/packaging/stage.cmake`)
 
