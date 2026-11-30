@@ -286,14 +286,14 @@ local function volts(which)
 end
 
 type_into("voltMaxField", "12.5")
-assert(math.abs(volts("to") - 12.5) < 1e-6,
-    "a period decimal was dropped by the voltage range field: " .. tostring(volts("to")))
+assert(math.abs(volts("max") - 12.5) < 1e-6,
+    "a period decimal was dropped by the voltage range field: " .. tostring(volts("max")))
 type_into("voltMaxField", "8,3")
-assert(math.abs(volts("to") - 8.3) < 1e-6,
-    "a comma decimal lost its fraction in the voltage range field: " .. tostring(volts("to")))
+assert(math.abs(volts("max") - 8.3) < 1e-6,
+    "a comma decimal lost its fraction in the voltage range field: " .. tostring(volts("max")))
 type_into("voltMinField", "-8,3")
-assert(math.abs(volts("from") + 8.3) < 1e-6,
-    "a comma decimal lost its fraction in the voltage range field: " .. tostring(volts("from")))
+assert(math.abs(volts("min") + 8.3) < 1e-6,
+    "a comma decimal lost its fraction in the voltage range field: " .. tostring(volts("min")))
 
 mark = #received
 type_into("paramfield_pid_kp", "2,5")

@@ -40,10 +40,11 @@ Item {
     }
 
     function valueAt(pos) {
+        // the track starts half a handle in: the handle's centre is the value
         var w = slider.width - slider.handleWidth;
         if (w <= 0)
             return slider.value;
-        var f = Math.max(0, Math.min(1, pos / w));
+        var f = Math.max(0, Math.min(1, (pos - slider.handleWidth / 2) / w));
         return clampToStep(slider.min + (slider.max - slider.min) * f);
     }
 

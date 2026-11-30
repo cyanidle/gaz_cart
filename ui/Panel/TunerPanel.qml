@@ -123,6 +123,7 @@ Item {
         samples: panel.history;
         series: panel.speedSeries;
         title: panel.tr.t("chart_speed");
+        unitLabel: panel.tr.t("tune_axis_speed");
         windowS: 20.0;
     }
 
@@ -143,6 +144,7 @@ Item {
 
         Slider {
             id: tgtSlider;
+            objectName: "tgtSlider";
             // Wheel speed the module regulates, rad/s; the module clamps to what
             // its own rail can deliver.
             width: targetRow.width - panel.rowLabelWidth - panel.rowFieldWidth - panel.rowUnitWidth - 40;
@@ -165,6 +167,7 @@ Item {
 
         NumField {
             id: tgtField;
+            objectName: "tuneTgtField";
             fieldWidth: panel.rowFieldWidth;
             minValue: -panel.target_max_rad_s;
             maxValue: panel.target_max_rad_s;
@@ -200,6 +203,7 @@ Item {
 
         Slider {
             id: voltSlider;
+            objectName: "voltSlider";
             width: voltRow.width - panel.rowLabelWidth - panel.rowFieldWidth - panel.rowUnitWidth - 40;
             min: panel.min_voltage;
             max: panel.max_voltage;
@@ -220,6 +224,7 @@ Item {
 
         NumField {
             id: voltField;
+            objectName: "voltField";
             fieldWidth: panel.rowFieldWidth;
             minValue: panel.min_voltage;
             maxValue: panel.max_voltage;
@@ -262,6 +267,7 @@ Item {
 
         NumField {
             id: voltMinField;
+            objectName: "voltMinField";
             fieldWidth: panel.rowFieldWidth;
             minValue: -40;
             maxValue: 0;
@@ -275,6 +281,7 @@ Item {
 
         NumField {
             id: voltMaxField;
+            objectName: "voltMaxField";
             fieldWidth: panel.rowFieldWidth;
             minValue: 0;
             maxValue: 40;
@@ -297,6 +304,7 @@ Item {
 
         Button {
             // Zeroes the drive sliders and both set-points; parameters stay.
+            objectName: "resetBtn"
             text: panel.tr.t("tune_reset");
             onClicked: {
                 tgtSlider.value = 0;
@@ -307,11 +315,13 @@ Item {
         }
 
         Button {
+            objectName: "diagBtn"
             text: panel.tr.t("window_diag");
             onClicked: { panel.send({ open: "diag" }) }
         }
 
         Button {
+            objectName: "calibrateBtn"
             text: panel.tr.t("tune_calibrate");
             onClicked: { panel.send({ calibrate: true }) }
         }
@@ -319,11 +329,13 @@ Item {
         Button {
             // Pulses the bridge to clear a latched gate-driver fault; the
             // set-points stay zero, unlike the reset button above.
+            objectName: "driverResetBtn"
             text: panel.tr.t("tune_driver_reset");
             onClicked: { panel.send({ driver_reset: true }) }
         }
 
         Button {
+            objectName: "readbackBtn"
             visible: panel.readback;
             text: panel.tr.t("tune_readback");
             onClicked: { panel.send({ readback: true }) }
@@ -364,6 +376,7 @@ Item {
 
     Text {
         id: telemetryLabel;
+        objectName: "telemetryLabel";
         anchors.bottom: statusLabel.top;
         anchors.left: panel.left;
         anchors.right: panel.right;
@@ -375,6 +388,7 @@ Item {
 
     Text {
         id: statusLabel;
+        objectName: "tuneStatusLabel";
         anchors.bottom: panel.bottom;
         anchors.left: panel.left;
         anchors.right: panel.right;

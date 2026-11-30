@@ -8,6 +8,8 @@ import QtQuick;
 Item {
     id: row;
 
+    // object names the GUI tests drive (the row, its name, slider, field)
+    objectName: "paramrow_" + (row.param ? row.param.key : "")
     property var param;
     property var tr;
     property var send;
@@ -60,6 +62,7 @@ Item {
 
     Text {
         id: label;
+        objectName: "paramlabel_" + (row.param ? row.param.key : "")
         x: 0;
         y: 8;
         width: row.labelWidth;
@@ -79,6 +82,7 @@ Item {
 
     Slider {
         id: paramSlider;
+        objectName: "param_" + (row.param ? row.param.key : "")
         x: row.labelWidth + 8;
         y: 8;
         width: row.width - row.labelWidth - row.fieldWidth - row.unitWidth - 32;
@@ -102,6 +106,7 @@ Item {
 
     NumField {
         id: paramField;
+        objectName: "paramfield_" + (row.param ? row.param.key : "")
         x: row.width - row.unitWidth - row.fieldWidth - 16;
         y: 3;
         fieldWidth: row.fieldWidth;

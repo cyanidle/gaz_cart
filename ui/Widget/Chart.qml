@@ -97,6 +97,8 @@ Item {
         ctx.fillStyle = "#333333";
         ctx.font = "bold 11px sans-serif";
         ctx.fillText(chart.title, x0, 12);
+        if (chart.unitLabel)
+            ctx.fillText(chart.unitLabel, 2, y0 - 4);
         var legendX = x0 + ctx.measureText(chart.title).width + 14;
         ctx.font = "10px sans-serif";
         for (var l = 0; l < series.length; l++) {

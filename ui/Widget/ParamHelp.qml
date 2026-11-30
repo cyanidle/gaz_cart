@@ -7,6 +7,7 @@ import QtQuick;
 /// hands the panel.
 Rectangle {
     id: help;
+    objectName: help.visible ? "paramHelp" : ""
 
     property var param;
     /// The live value, so the sketch moves with the slider instead of freezing
@@ -49,6 +50,7 @@ Rectangle {
     }
 
     Text {
+        objectName: help.visible ? "helpTitle" : ""
         x: 10;
         y: 6;
         width: help.width - 20;
@@ -60,6 +62,9 @@ Rectangle {
 
     Canvas {
         id: sketch;
+        objectName: help.visible ? "helpSketch" : ""
+        // the GUI test reads it to prove the sketch follows the value
+        property real normalized: help.normalized()
         x: 10;
         y: 28;
         width: help.width - 20;
@@ -68,6 +73,7 @@ Rectangle {
     }
 
     Text {
+        objectName: help.visible ? "helpText" : ""
         x: 10;
         y: 138;
         width: help.width - 20;

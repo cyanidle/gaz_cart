@@ -80,6 +80,14 @@ local qml_files = {
     "qml/NavView.qml", "qml/NavWindow.qml", "qml/TeleopView.qml", "qml/TeleopWindow.qml",
 }
 
+-- the shared UI the desktop windows and the browser page both load
+local shared_files = {
+    "ui/Panel/TunerPanel.qml",
+    "ui/Widget/ParamRow.qml", "ui/Widget/ParamHelp.qml", "ui/Widget/Slider.qml",
+    "ui/Widget/NumField.qml", "ui/Widget/Chart.qml", "ui/Widget/Button.qml",
+}
+
+
 local usage = {}
 local requested = 0
 for _, name in ipairs(qml_files) do
@@ -103,6 +111,15 @@ for _, name in ipairs(qml_files) do
 end
 assert(requested > 60, ("only %d Tr.t()/Tr.tf() call sites found"):format(requested))
 
+-- a key the shared files carry is used by a window of both platforms
+for _, name in ipairs(shared_files) do
+    local text = read(REPO .. "/" .. name)
+    for key in text:gmatch('"([%w_]+)"') do
+        if ru[key] then usage[key] = true end
+    end
+end
+
+
 for key in pairs(ru) do
     -- source_* names are looked up dynamically (Tr.sourceName("nav")), so they
     -- have no literal call site to find
@@ -116,11 +133,6 @@ end
 -- page gets the same table pushed over the hub (mods/ui_strings.lua parses that
 -- very file), so one table serves both platforms and every key a shared file
 -- asks for must exist in it
-local shared_files = {
-    "ui/Panel/TunerPanel.qml",
-    "ui/Widget/ParamRow.qml", "ui/Widget/ParamHelp.qml", "ui/Widget/Slider.qml",
-    "ui/Widget/NumField.qml", "ui/Widget/Chart.qml", "ui/Widget/Button.qml",
-}
 local shared_requested = 0
 for _, name in ipairs(shared_files) do
     local text = read(REPO .. "/" .. name)
@@ -134,6 +146,7 @@ for _, name in ipairs(shared_files) do
 end
 assert(shared_requested > 20,
     ("only %d shared-UI translation call sites found"):format(shared_requested))
+
 
 -- the parser the browser host uses (mods/ui_strings.lua) must read the same
 -- table the desktop does
