@@ -213,8 +213,8 @@ local sim_odo = Odometry.new {
 sim_odo:reset { x = SIM_START_X, y = SIM_START_Y, theta = 0, timestamp = sim_last_t }
 
 -- Mock encoders: commanded wheel speeds integrate into the same absolute
--- per-wheel angle the modules report, so both paths feed odometry identically.
-local sim_angle = { fl = 0.0, fr = 0.0, rl = 0.0, rr = 0.0 }
+-- per-wheel angle the modules report, so both paths feed odometry identically
+-- (the simulated drive below accumulates `wheel_angle`).
 
 -- The wheels themselves, reachable only through the source arbiter below.
 local hw_drive
@@ -222,7 +222,6 @@ if SIM then
     hw_drive = function(v, omega)
         local wheel = DiffDrive.wheels(v, omega, {
             track_width = TRACK_WIDTH, max_linear = MAX_LIN_SPD, max_angular = MAX_ROT_SPD,
-            linear_scale = 2, angular_scale = 3,
         })
         local now = socket.gettime()
         local dt = now - sim_last_t
@@ -231,14 +230,16 @@ if SIM then
         if dt > 0.5 then dt = 0.05 end
         local d = {}
         for w in pairs(WHEELS) do
-            -- DiffDrive works in body m/s; the wheel state speaks wheel rad/s
+            -- DiffDrive works in body m/s; a wheel command carries its side's
+            -- sign and the travel odometry wants is the body's, hence the same
+            -- sign again
             local rate = wheel[w] / WHEEL_RADIUS
-            d[w] = wheel[w] * dt
-            sim_angle[w] = sim_angle[w] + rate * dt
+            d[w] = DiffDrive.bodyTravel(w, wheel[w]) * dt
             -- Mocked modules: ideal motors, so the tuning chart and the wheel
             -- telemetry show what the cart was asked for instead of nothing.
             wheel_tgt[w] = rate
             wheel_v[w] = rate
+            wheel_angle[w] = wheel_angle[w] + rate * dt
         end
         sim_odo:update(d.fl, d.fr, d.rl, d.rr, dt, now)
     end
@@ -492,11 +493,12 @@ end
 local odo = require "nodes.odo" {
     track_width = TRACK_WIDTH,
     -- odometry integrates metres of travel: the module's wheel angle (rad)
-    -- since boot crosses into metres here, through the radius the cart owns
+    -- since boot crosses into metres here, through the radius the cart owns, and
+    -- the side's own sign turns it into travel along +x
     travel = function()
         local t = {}
         for name in pairs(WHEELS) do
-            t[name] = wheel_angle[name] * WHEEL_RADIUS
+            t[name] = DiffDrive.bodyTravel(name, wheel_angle[name] * WHEEL_RADIUS)
         end
         return t
     end,

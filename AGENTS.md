@@ -61,6 +61,17 @@ tree dirty — every coherent step lands in a commit before you move on:
   `ui/webui.css`, served as `/theme.css` (`theme=` overrides it): the QML carries
   the structure, the theme the styling.
 - `mods/odometry.lua` — diff-drive odometry from per-wheel linear velocity.
+- **Frame convention: ROS REP-103, everywhere.** +x is forward, +y is left,
+  +theta is counter-clockwise (a left turn is a positive `omega`), and the map is
+  drawn +y up. `mods/diff_drive.lua` is where the body twist becomes wheel
+  rates — each side runs at the body speed *there* (`v ∓ omega·track/2`) — and
+  where the one wiring fact lives: **the left modules are mounted mirrored**, so
+  their positive wheel rate turns the wheel backwards and their command carries
+  a side sign (`SIDE_SIGN`). The travel read back from the modules carries the
+  same sign (`Drive.bodyTravel`), which is what keeps odometry agreeing with the
+  command: without it a forward command integrates as a spin. `tests/diff_drive.lua`
+  pins the kinematics (forward is +x, a left turn is +theta and no translation,
+  a wider cart needs slower wheels for the same yaw).
 - `mods/config_defs.lua` — single source of truth for runtime-tunable config values,
   shared by `cart.lua` and the tuner. **Keep the `id`s in sync with the
   `ConfigId` enum in `firmware/App/config_ids.h`** (`tests/config_defs.lua`
