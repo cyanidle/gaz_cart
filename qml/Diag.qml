@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import "Tr"
 import "../ui/Panel"
 
@@ -49,6 +48,5 @@ Item {
         logActive: root.logActive
         counters: root.counters
         status: root.status
-        transportSerial: root.transport !== "can"
     }
 }

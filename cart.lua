@@ -7,7 +7,8 @@
 --  It also opens the control websocket (WS_PORT, teleop) and the service
 --  websocket (SERVICE_PORT) that gui.lua's tuner — running on another host —
 --  uses to tune each module's runtime config live, and serves the browser GUI
---  (WEBUI_HTTP_PORT — the shared ui/Panel/TunerPanel.qml) from this process, so
+--  (WEBUI_HTTP_PORT — the shared ui/Shell/CartTabs.qml over the panels in
+--  ui/Panel/) from this process, so
 --  `radapter cart.lua can0` is the whole stack, page included. The page and its
 --  json hub bind every interface by default; `webui-host=127.0.0.1` keeps them
 --  on the cart itself, and `no-webui=1` leaves the page out (a bring-up that
@@ -648,8 +649,9 @@ for w in pairs(WHEELS) do
 end
 
 -- ---- Browser GUI -------------------------------------------------------------
--- The page is the shared ui/Panel/TunerPanel.qml — the very file the desktop
--- tuner window hosts. mods/webui.lua serves it and bridges it to the two
+-- The page is the shared ui/Shell/CartTabs.qml — a tab bar over
+-- ui/Panel/TunerPanel.qml and ui/Panel/DiagPanel.qml, the very files the desktop
+-- windows host. mods/webui.lua serves it and bridges it to the two
 -- websockets above over loopback, so one command on the Pi is the whole stack
 -- and the page takes exactly the path a remote one does. It is the only web GUI
 -- entry point (the page is useless without the cart); no-webui=1 leaves it out.

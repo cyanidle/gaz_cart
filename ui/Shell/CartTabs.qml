@@ -20,7 +20,6 @@ Item {
     /// panel the keys of its own namespace.
     property var tr;
     property int current: 0;
-    property int tabHeight: 42;
     /// Literals the panel bindings fall back to: the dialect cannot carry an
     /// array literal (or `undefined`) in a binding, only in a declaration.
     property var noList: [];
@@ -30,10 +29,13 @@ Item {
     /// tuner's Diagnostics button: that is the desktop's bring-to-front, and
     /// here it is the switch to the tab. The counter arrives with the state the
     /// cart already has (a page that joins late is not a press), so only a value
-    /// past the one seen at connect switches.
-    property int diagRaise: shell.diagwin_raise ? shell.diagwin_raise : 0;
+    /// past the one seen at connect switches — and "nothing has arrived yet" is
+    /// `-1`, not `0`, because the counter's first read happens before the hub
+    /// has said anything.
+    property int diagRaise: shell.diagwin_raise === undefined ? -1 : shell.diagwin_raise;
     property int diagSeen: -1;
     onDiagRaiseChanged: {
+        if (shell.diagRaise < 0) return;
         if (shell.diagSeen < 0) {
             shell.diagSeen = shell.diagRaise;
             return;
@@ -107,6 +109,5 @@ Item {
         logPath: shell.diagwin_log_path ? shell.diagwin_log_path : "";
         logActive: shell.diagwin_log_active === true;
         counters: shell.diagwin_counters === true;
-        transportSerial: shell.diagwin_transport !== "can";
     }
 }

@@ -21,7 +21,6 @@ Item {
     property string logPath: "";
     property bool logActive: false;
     property bool counters: false;
-    property bool transportSerial: true;
     property int pageMargin: 12;
     property int rowLabelWidth: 150;
 
@@ -99,6 +98,7 @@ Item {
         Button {
             objectName: "logStartBtn";
             visible: !panel.logActive;
+            enabled: panel.logPath.length > 0;
             text: panel.tr.t("diag_log_start");
             onClicked: { panel.send({ record: "start", path: logPathField.text }) }
         }

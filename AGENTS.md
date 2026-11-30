@@ -88,8 +88,8 @@ tree dirty — every coherent step lands in a commit before you move on:
   the browser page shows as its second tab — so `qml/Diag.qml` keeps only the
   window's language seed and model keys. The module's own output — the `K`
   counters, the `W` loop-trace dump, EEPROM and boot lines (`# …`) — lands in its
-  scrollback, which
-  is why the counters/trace buttons live there and not in the tuner's status bar;
+  scrollback, which is why the counters/trace buttons live there and not in the
+  tuner's status bar;
   the same window starts and stops **recording** (what the transport delivers: the
   module's lines on serial, one JSON object per `{state}` snapshot over CAN, which
   carries nothing else), defaulting to

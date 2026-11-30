@@ -10,8 +10,8 @@ Item {
     property color textColor: "#333333";
     property int radius: 3;
     readonly property bool pressed: area.pressed;
-    /// The chosen one of a set (a tab): the browser theme paints it, a desktop
-    /// shell reads it as the selection state.
+    /// The chosen one of a set (a tab in the browser page's shell): the theme
+    /// paints it (the runtime turns it into a `qc-selected` class).
     property bool selected: false;
     signal clicked;
 

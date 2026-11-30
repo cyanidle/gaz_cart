@@ -231,9 +231,9 @@ pipe(browser, function(msg)
 end)
 
 after(200, function()
-    -- the shared tuner panel is served as a browser page: radapter's QmlPage
-    -- compiled ui/Panel/TunerPanel.qml (and the widgets it imports) and the
-    -- bootstrap mounts it — the desktop window hosts the very same file
+    -- the shared shell is served as a browser page: radapter's QmlPage compiled
+    -- ui/Shell/CartTabs.qml (and the panels and widgets it imports) and the
+    -- bootstrap mounts it — the desktop windows host the very same panel files
     local http = Http { base_url = ("http://127.0.0.1:%d"):format(HTTP_PORT), response_format = "text" }
     local page_response = http:Get("/"):await()
     assert(page_response.status == 200, "index status: " .. tostring(page_response.status))

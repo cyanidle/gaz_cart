@@ -68,7 +68,7 @@ local M = {}
 ---@field http_port integer
 ---@field gui_port integer
 
----Serve the shared panel and bridge it to the cart's websockets.
+---Serve the shared GUI page and bridge it to the cart's websockets.
 ---@param opts WebuiOptions
 ---@return Webui
 function M.start(opts)
@@ -83,11 +83,12 @@ function M.start(opts)
     -- GUI on the cart itself (the cart's own websockets are unaffected).
     local host = opts.host or "0.0.0.0"
 
-    -- ---- The page: the shared tuner panel -----------------------------------
-    -- ui/Panel/TunerPanel.qml is the file the desktop window hosts; radapter's
-    -- QmlPage compiles it (and the widgets it imports) and serves it as a
-    -- browser page. The panel's properties are the tuner model's keys, so the
-    -- hub bridge in radapter's bootstrap binds the model to it without a shell.
+    -- ---- The page: the shell over the shared panels -------------------------
+    -- ui/Shell/CartTabs.qml is a tab bar over ui/Panel/TunerPanel.qml and
+    -- ui/Panel/DiagPanel.qml — the files the desktop windows host. radapter's
+    -- QmlPage compiles the shell (and the panels and widgets it imports) and
+    -- serves it as a browser page; each panel's properties are its own model's
+    -- keys, so the hub bridge in radapter's bootstrap feeds them key for key.
 
     local ui_strings = require "mods.ui_strings"
     local strings = ui_strings.load(dir .. "/qml/Tr/Tr.qml")
@@ -315,12 +316,15 @@ function M.start(opts)
 
     -- A page that (re)connects must land on the current state, not the defaults:
     -- re-send the model the way a fresh window would have got it, and the
-    -- diagnostics window too when a browser already opened it.
+    -- diagnostics window too when a browser already opened it. The diagnostics
+    -- counter goes out even before a view exists, so the page learns the value
+    -- it joined at and does not mistake an earlier press for one of its own.
     pipe(hub.events, function(ev)
         local event = json_decode(tostring(ev))
         if event.connected then
             push_strings()
             tuner:_push_initial()
+            hub { diagwin = { raise = tuner.diag_raise } }
             if tuner.diag_view then tuner:_push_diagnostics() end
         end
     end)
