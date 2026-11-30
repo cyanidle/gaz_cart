@@ -34,12 +34,26 @@ Item {
     /// The robot pose, kept here because a reposition updates it at once.
     property var robot;
     property var target;
+    property var colorCache;
     property int pageMargin: 8;
 
     Component.onCompleted: {
         if (!panel.robot) panel.robot = { x: 0, y: 0, theta: 0 };
         if (!panel.path) panel.path = [];
         if (!panel.scan) panel.scan = [];
+        panel.colorCache = [];
+    }
+
+    /// A cost byte's fill, memoised: a room-scale grid is tens of thousands of
+    /// cells and the table has 256 entries.
+    function cellColor(cost) {
+        var cached = panel.colorCache[cost];
+        if (cached !== undefined) return cached;
+        var color = cost === 255 ? "#25282b"
+            : cost >= 100 ? "#e06c75"
+            : Qt.rgba(0.9, 0.75 - 0.5 * cost / 100, 0.2, 0.25 + 0.6 * cost / 100);
+        panel.colorCache[cost] = color;
+        return color;
     }
 
     property int gridW: 0;
@@ -159,13 +173,17 @@ Item {
             for (var y = 0; y < h; ++y) {
                 var sy = map.mapOffsetY + (h - 1 - y) * px;
                 var row = y * w;
-                for (var x = 0; x < w; ++x) {
+                var x = 0;
+                // one rect per run of equal cost: a clean map is mostly free
+                // cells and long walls, so this is a handful of fills per row
+                // instead of one per cell
+                while (x < w) {
                     var cost = panel.cells[row + x];
-                    if (!cost) continue;
-                    ctx.fillStyle = cost === 255 ? "#25282b"
-                        : cost >= 100 ? "#e06c75"
-                        : Qt.rgba(0.9, 0.75 - 0.5 * cost / 100, 0.2, 0.25 + 0.6 * cost / 100);
-                    ctx.fillRect(map.mapOffsetX + x * px, sy, px + 0.5, px + 0.5);
+                    if (!cost) { ++x; continue; }
+                    var start = x;
+                    while (x < w && panel.cells[row + x] === cost) ++x;
+                    ctx.fillStyle = panel.cellColor(cost);
+                    ctx.fillRect(map.mapOffsetX + start * px, sy, (x - start) * px + 0.5, px + 0.5);
                 }
             }
 

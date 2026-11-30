@@ -161,8 +161,20 @@ tree dirty — every coherent step lands in a commit before you move on:
   screen. The page the browser host serves at `?panel=<tab>` mounts the same
   shell with `panel` set; only a namespace that page bridges is accepted as a
   name. `mods/gui_panels.lua` holds the tab list the two hosts share.
+  **The control lives in the tab itself** (`ui/Widget/TabButton.qml`): the label
+  selects the tab, the `⧉` at its right edge detaches it, and the same corner
+  shows `↩` while the tab is away. A single-panel shell shows its panel even
+  though `<tab>_detached` is what put it there — `tabShown()` in the shell (the
+  flag says *where* the panel lives, not that it is hidden); reading it as
+  "hidden" is what made a detached window come up empty.
+  **Two rules keep the page responsive** (measured, see `docs/qml-web.md`): a
+  panel's `send` is passed **by reference** (`send: shell.sendNav`), never a
+  closure in a binding — a fresh function object per re-evaluation re-runs the
+  whole panel tree on every push (43 000 property writes a second, ~80 % of the
+  main thread) — and the hub bridge applies only the keys a message carries,
+  not the whole namespace per push.
 - `ui/` — the QML sources **both** front ends share: `Widget/` (Slider,
-  NumField, TextField, Button, Chart, ParamRow, ParamHelp), `Panel/TunerPanel.qml`,
+  NumField, TextField, Button, TabButton, Chart, ParamRow, ParamHelp), `Panel/TunerPanel.qml`,
   `Panel/DiagPanel.qml` and `Panel/TeleopPanel.qml` (keyboard teleop: arrows/WASD,
   Space as the dead-man switch, the cart-command mirror, the bench single-wheel
   mode — `Timer` streams the twist and `Keys` takes the keyboard on the page

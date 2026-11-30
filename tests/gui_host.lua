@@ -170,12 +170,12 @@ end)
 -- space; nothing about it goes to the cart. «Вернуть» is the same in reverse.
 qt:click_item("tabNav")
 qt:wait(150)
-qt:click_item("detachBtn")
+qt:click_item("tabNavDetach")
 wait_for("the detached panel", function()
     return host.detached.nav == true and qt:prop("detachPlaceholder", "visible") == true or nil
 end)
-assert(qt:prop("detachBtn", "text") == "Вернуть",
-    "the detach button does not offer the way back: " .. tostring(qt:prop("detachBtn", "text")))
+assert(qt:prop("tabNav", "glyph") == "↩",
+    "the tab does not offer the way back: " .. tostring(qt:prop("tabNav", "glyph")))
 qt:click_item("attachBtn")
 wait_for("the panel back in its tab", function()
     return host.detached.nav == false and qt:prop("detachPlaceholder", "visible") == false or nil

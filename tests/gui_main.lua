@@ -118,7 +118,7 @@ assert(tostring(qt:prop("tabNav", "text")) == "Map", "the map tab did not re-lab
 local before = #qt:visible_windows()
 qt:click_item("tabNav")
 qt:wait(150)
-qt:click_item("detachBtn")
+qt:click_item("tabNavDetach")
 local detach = wait_for("the detach request", function()
     for i = #sent, 1, -1 do
         if type(sent[i]) == "table" and sent[i].detach ~= nil then return sent[i] end
@@ -133,6 +133,15 @@ assert(qt:prop("detachPlaceholder", "visible") == true,
 assert(qt:prop("navTab", "visible") == false, "the panel stayed in the tab bar too")
 assert(#qt:visible_windows() == before + 1,
     ("no window came up (%d visible windows)"):format(#qt:visible_windows()))
+-- the detached window's own shell must show the panel it was mounted for: the
+-- tab that stayed behind is hidden, the window is not (an empty detached window
+-- was exactly the bug: the panel was hidden by the very flag that announced it)
+assert(qt:prop("navWindowTabs", "panelUp") == true,
+    "the detached window came up empty (its shell shows no panel)")
+assert(qt:prop("navTabSingle", "visible") == true,
+    "the detached window's panel is hidden")
+assert(tonumber(qt:prop("navTabSingle", "width")) > 100,
+    "the detached window's panel has no width: " .. tostring(qt:prop("navTabSingle", "width")))
 qt:click_item("attachBtn")
 local attach = wait_for("the attach request", function()
     for i = #sent, 1, -1 do

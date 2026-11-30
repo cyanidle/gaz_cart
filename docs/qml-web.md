@@ -81,14 +81,22 @@ A tab can be detached, and both hosts do it the same way — the same shell file
 mounted for one panel:
 
 - `ui/Shell/CartTabs.qml` reads `<tab>_detached` from its model; the tab keeps a
-  placeholder («Панель открыта отдельно» + «Вернуть») while the panel is away,
-  and its «Отдельно» button sends `{detach="<tab>"}`, «Вернуть» `{attach=…}`.
+  placeholder («Панель открыта отдельно» + «Вернуть») while the panel is away.
+  Every tab carries the control in its own right-hand corner
+  (`ui/Widget/TabButton.qml`: the label selects the tab, the `⧉` sends
+  `{detach="<tab>"}`, and the same corner shows `↩` — «вернуть» — while the tab
+  is away; «Вернуть» in the placeholder sends `{attach=…}`).
 - Desktop: `qml/Main.qml` has a `Window` per tab, `visible` on that key, hosting
   `CartTabs { panel = "<tab>" }` behind a `Loader` (a hidden window builds no
-  panel). A panel leaves its window through «Вернуть» — the path the host sees;
-  closing the window with its own cross is not observable there (`QML_Tester`
-  cannot drive a `QWindow` close either), so the tab's placeholder stays until
-  «Вернуть», which then re-arms the window's visibility binding.
+  panel). **The detached view's own shell shows its panel even though
+  `<tab>_detached` is what put it there**: `tabShown()` is "this tab is up and
+  (single-panel shell or not detached)" — reading the flag as "hidden" is what
+  made a detached window come up empty. `panelUp` and the `*TabSingle` object
+  names exist so a test can ask the window's shell directly. A panel leaves its
+  window through «Вернуть» — the path the host sees; closing the window with its
+  own cross is not observable there (`QML_Tester` cannot drive a `QWindow` close
+  either), so the tab's placeholder stays until «Вернуть», which then re-arms the
+  window's visibility binding.
 - Browser: the page opens `?panel=<tab>`, which `QmlPage` mounts with `panel`
   set; only a namespace the page bridges is accepted as a name. The two calls
   the shell needs come from the page bootstrap — `openPage(tab)` opens and
@@ -132,6 +140,21 @@ behind it. `attach` now asks once for the subtree it built, a delegate rebuild
 does the same inside `suspendLayout`, and any bulk mutation belongs in such a
 block. Measured against the served page with CDP: page usable 197 ms,
 `syncParams()` 106 ms.
+
+**Never put a closure in a binding.** `send: function (msg) { … }` creates a new
+function object on every re-evaluation, `bind` sees a changed value, notifies the
+node's readers, and the next panel down assigns its own `send` — so one model
+push re-runs the whole panel tree. Measured on the live page: **43 000 property
+writes a second**, ~80 % of the main thread, clicks and the map queued behind it
+(the page measured 12 fps). Method references (`send: shell.sendNav`) give the
+same object every time and stop at `same()`.
+
+**A hub message applies only the keys it carries.** The bridge keeps the last
+value per key and skips the rest: a view holds every key it was ever sent, so
+re-applying the namespace per message re-decodes the costmap (a 15 kB buffer,
+repainting the map) at 10 Hz and pushes dozens of unnecessary property writes.
+Measured with CDP on the nav tab: `page.set` 4 198 → 1 312 calls in 3 s, map
+paints 139 → 48 a second, both at a steady 60 fps.
 
 ## Target layout
 

@@ -10,6 +10,11 @@
 --    shift+click — manually reposition the robot/map pose
 --    right click — drop a temporary obstacle into the costmap
 --
+--  The model carries what the panel draws — the pose, the path, the plan status,
+--  the scan, the costmap and map I/O lines. The raw odometry and SLAM's own
+--  status stay on the internal pipelines: they are three copies of one pose, and
+--  a browser page renders each push.
+--
 --  Robot loop: cfg.odometry() publishes `odom -> base_link`; this node queries
 --  a shared tf-style `map -> odom` transform before feeding SLAM/planners.
 --  LocalPlanner's
@@ -193,10 +198,12 @@ return function(cfg)
                 local p = { position = position, odometry = m.odometry }
                 gp(p)
                 lp(p)
-                cfg.model(p)
+                -- the panel draws the pose; the raw odometry and SLAM's own
+                -- status stay out of the GUI model — three copies of the same
+                -- pose at 36 Hz is most of the hub's traffic
+                cfg.model { position = position }
             end
             if m.scan then cfg.model { scan = m.scan } end
-            if m.slam then cfg.model { slam = m.slam } end
         end)
     end
 
@@ -227,7 +234,7 @@ return function(cfg)
             local msg = { position = odom.pose, odometry = odom }
             gp(msg)
             lp(msg)
-            cfg.model(msg)
+            cfg.model { position = odom.pose }
         end
     end
 

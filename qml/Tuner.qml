@@ -34,6 +34,12 @@ Item {
         return out
     }
 
+    // The panels' way back is one method passed by reference: a closure inside
+    // a binding is a fresh function object on every re-evaluation, and every
+    // model write re-evaluates it — which re-runs the whole panel tree behind it
+    // (see ui/Shell/CartTabs.qml).
+    function sendModel(msg) { root.model.send(msg) }
+
     Component.onCompleted: {
         model.ensure("params")
         model.ensure("diag")
@@ -133,7 +139,7 @@ Item {
             LangSwitch {
                 tr: Tr
                 lang: root.modelLang
-                send: function(msg) { root.model.send(msg) }
+                send: root.sendModel
             }
         }
 
@@ -220,7 +226,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             tr: Tr
-            send: function(msg) { root.model.send(msg) }
+            send: root.sendModel
             params: root.model && root.model.params ? root.model.params : []
             status: root.model && root.model.status ? root.model.status : ""
             wheel: root.model && root.model.wheel ? root.model.wheel : ""

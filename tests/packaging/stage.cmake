@@ -34,6 +34,7 @@ else()
         share/gaz-gui/ui/Panel/TunerPanel.qml share/gaz-gui/ui/Panel/DiagPanel.qml
         share/gaz-gui/ui/Panel/TeleopPanel.qml share/gaz-gui/ui/Panel/NavPanel.qml
         share/gaz-gui/ui/Widget/Slider.qml
+        share/gaz-gui/ui/Widget/TabButton.qml
         share/gaz-gui/ui/Widget/ParamRow.qml share/gaz-gui/ui/Widget/Chart.qml)
 endif()
 

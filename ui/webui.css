@@ -105,6 +105,50 @@ html, body {
     font-weight: 600 !important;
 }
 
+/* ---- tabs: the label and the «separate» corner (ui/Widget/TabButton.qml) -- */
+
+.qc-c-TabButton .qc-Rectangle {
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 7px !important;
+    box-shadow: 0 1px 1px rgba(16, 24, 40, 0.04);
+}
+
+.qc-c-TabButton .qc-Text {
+    color: #334155 !important;
+    font-weight: 500;
+}
+
+.qc-c-TabButton:hover .qc-Rectangle {
+    background-color: #f8fafc !important;
+    border-color: #94a3b8 !important;
+}
+
+.qc-c-TabButton.qc-pressed .qc-Rectangle {
+    background-color: #1d4ed8 !important;
+    border-color: #1d4ed8 !important;
+}
+
+.qc-c-TabButton.qc-selected .qc-Rectangle {
+    background-color: #2f6feb !important;
+    border-color: #2f6feb !important;
+}
+
+.qc-c-TabButton.qc-selected .qc-Text {
+    color: #ffffff !important;
+    font-weight: 600 !important;
+}
+
+/* the corner glyph is the quieter half of the tab: it reads as an action, not
+   as the label */
+.qc-c-TabButton [data-qc-name$="DetachGlyph"] {
+    opacity: 0.6;
+}
+
+.qc-c-TabButton [data-qc-name$="DetachGlyph"]:hover {
+    opacity: 1;
+}
+
 /* the four actions an operator actually presses: read-back and calibrate lead */
 
 .qc-c-Button[data-qc-name="readbackBtn"] .qc-Rectangle,

@@ -29,6 +29,10 @@ Item {
     signal bringToFront()
     onRaiseLevelChanged: if (raiseLevel > 0) bringToFront()
 
+    // One method, passed by reference — a closure in a binding would be a fresh
+    // function on every re-evaluation (see ui/Shell/CartTabs.qml).
+    function sendModel(msg) { root.model.send(msg) }
+
     Component.onCompleted: {
         model.ensure("counters")
         model.ensure("log_active")
@@ -41,7 +45,7 @@ Item {
         anchors.fill: parent
         objectName: "diagPanel"
         tr: Tr
-        send: function(msg) { root.model.send(msg) }
+        send: root.sendModel
         output: root.output
         logPath: root.logPath
         logActive: root.logActive

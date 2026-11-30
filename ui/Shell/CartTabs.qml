@@ -62,6 +62,17 @@ Item {
         shell.model.send(msg);
     }
 
+    /// Each panel's way back is a method passed *by reference*, never a closure
+    /// in a binding: every model push writes the shell, so a `send: function
+    /// (msg) { … }` binding would produce a new function object on each push,
+    /// assign it down the panel tree (the panel, then every row) and re-run every
+    /// binding behind it — measured at 43 000 property writes a second on the
+    /// browser page, which is what made it lag.
+    function sendTuner(msg) { shell.sendTo("tuner", msg) }
+    function sendTeleop(msg) { shell.sendTo("teleop", msg) }
+    function sendNav(msg) { shell.sendTo("nav", msg) }
+    function sendDiag(msg) { shell.sendTo("diagwin", msg) }
+
     /// The wheels the tuner's transport can drive (empty on a serial bench).
     function hasWheel(name) {
         var list = shell.model ? shell.model.tuner_wheels : null;
@@ -105,6 +116,20 @@ Item {
         if (detached && shell.openPage) shell.openPage(tab);
         if (!detached && shell.closePage) shell.closePage(tab);
     }
+
+    /// The panel of this tab is on screen: inside the tab bar, or as the one view
+    /// the host mounted this shell for (`panel = "nav"` — a window or a page).
+    /// The detach flag says where the panel lives, not that it is hidden: the
+    /// detached view *is* the panel the flag announces.
+    function tabShown(index) {
+        if (!shell.tabUp(index)) return false;
+        return shell.single || !shell.tabDetached(index);
+    }
+
+    /// The panel of this shell is on screen — for the detached view (a window or
+    /// a page mounting this shell with `panel` set) the one thing a test can ask
+    /// a shell that has no tab bar to press.
+    readonly property bool panelUp: shell.tabShown(shell.panelIndex());
 
     function panelIndex() {
         for (var i = 0; i < 4; i++) {
@@ -152,46 +177,51 @@ Item {
             onClicked: { shell.setDetached(shell.panelIndex(), false) }
         }
 
-        Button {
+        /// Every tab carries its own way into its window/page: the label selects
+        /// the tab, the glyph at its right edge detaches it — and brings it back
+        /// while it is away (the tab then shows a placeholder).
+        TabButton {
             objectName: "tabTuner";
+            detachName: "tabTunerDetach";
             text: shell.tr.t("tab_tuner");
+            glyph: shell.tabDetached(0) ? "↩" : "⧉";
             visible: !shell.single;
             selected: shell.current === 0;
             onClicked: { shell.current = 0 }
+            onDetachClicked: { shell.setDetached(0, !shell.tabDetached(0)) }
         }
 
-        Button {
+        TabButton {
             objectName: "tabTeleop";
+            detachName: "tabTeleopDetach";
             text: shell.tr.t("tab_teleop");
+            glyph: shell.tabDetached(1) ? "↩" : "⧉";
             visible: !shell.single;
             selected: shell.current === 1;
             onClicked: { shell.current = 1 }
+            onDetachClicked: { shell.setDetached(1, !shell.tabDetached(1)) }
         }
 
-        Button {
+        TabButton {
             objectName: "tabNav";
+            detachName: "tabNavDetach";
             text: shell.tr.t("tab_nav");
+            glyph: shell.tabDetached(2) ? "↩" : "⧉";
             visible: !shell.single;
             selected: shell.current === 2;
             onClicked: { shell.current = 2 }
+            onDetachClicked: { shell.setDetached(2, !shell.tabDetached(2)) }
         }
 
-        Button {
+        TabButton {
             objectName: "tabDiag";
+            detachName: "tabDiagDetach";
             text: shell.tr.t("tab_diag");
+            glyph: shell.tabDetached(3) ? "↩" : "⧉";
             visible: !shell.single;
             selected: shell.current === 3;
             onClicked: { shell.current = 3 }
-        }
-
-        /// The tab on screen goes to its own window — or comes back, while it is
-        /// away (the tab keeps a placeholder that says so).
-        Button {
-            objectName: "detachBtn";
-            text: shell.tabDetached(shell.current)
-                ? shell.tr.t("win_attach") : shell.tr.t("win_detach");
-            visible: !shell.single;
-            onClicked: { shell.setDetached(shell.current, !shell.tabDetached(shell.current)) }
+            onDetachClicked: { shell.setDetached(3, !shell.tabDetached(3)) }
         }
     }
 
@@ -238,19 +268,19 @@ Item {
             objectName: "langSwitch";
             tr: shell.tr;
             lang: shell.lang;
-            send: function(msg) { shell.sendRoot(msg) };
+            send: shell.sendRoot;
         }
     }
 
     // ---- tab 0: the tuner ----------------------------------------------------
     Item {
-        objectName: "tunerTab";
+        objectName: shell.single ? "tunerTabSingle" : "tunerTab";
         anchors.top: tabBar.bottom;
         anchors.bottom: shell.bottom;
         anchors.left: shell.left;
         anchors.right: shell.right;
         anchors.topMargin: 8;
-        visible: shell.tabUp(0) && !shell.tabDetached(0);
+        visible: shell.tabShown(0);
 
         Row {
             id: tuneHead;
@@ -313,7 +343,7 @@ Item {
             anchors.left: parent.left;
             anchors.right: parent.right;
             tr: shell.tr;
-            send: function(msg) { shell.sendTo("tuner", msg) };
+            send: shell.sendTuner;
             lang: shell.lang;
             params: shell.model && shell.model.tuner_params
                 ? shell.model.tuner_params : shell.noList;
@@ -333,19 +363,19 @@ Item {
 
     // ---- tab 1: teleop -------------------------------------------------------
     Item {
-        objectName: "teleopTab";
+        objectName: shell.single ? "teleopTabSingle" : "teleopTab";
         anchors.top: tabBar.bottom;
         anchors.bottom: shell.bottom;
         anchors.left: shell.left;
         anchors.right: shell.right;
         anchors.topMargin: 8;
-        visible: shell.tabUp(1) && !shell.tabDetached(1);
+        visible: shell.tabShown(1);
 
         TeleopPanel {
             objectName: "teleopPanel";
             anchors.fill: parent;
             tr: shell.tr;
-            send: function(msg) { shell.sendTo("teleop", msg) };
+            send: shell.sendTeleop;
             source: shell.model && shell.model.teleop_source ? shell.model.teleop_source : "";
             cartV: shell.model && typeof shell.model.teleop_v === "number"
                 ? shell.model.teleop_v : 0.0;
@@ -359,19 +389,19 @@ Item {
 
     // ---- tab 2: the map ------------------------------------------------------
     Item {
-        objectName: "navTab";
+        objectName: shell.single ? "navTabSingle" : "navTab";
         anchors.top: tabBar.bottom;
         anchors.bottom: shell.bottom;
         anchors.left: shell.left;
         anchors.right: shell.right;
         anchors.topMargin: 8;
-        visible: shell.tabUp(2) && !shell.tabDetached(2);
+        visible: shell.tabShown(2);
 
         NavPanel {
             objectName: "navPanel";
             anchors.fill: parent;
             tr: shell.tr;
-            send: function(msg) { shell.sendTo("nav", msg) };
+            send: shell.sendNav;
             costmap: shell.model ? shell.model.nav_costmap : undefined;
             path: shell.model && shell.model.nav_path ? shell.model.nav_path : shell.noList;
             scan: shell.model && shell.model.nav_scan && shell.model.nav_scan.points
@@ -394,9 +424,9 @@ Item {
         anchors.left: shell.left;
         anchors.right: shell.right;
         anchors.topMargin: 8;
-        visible: shell.tabUp(3) && !shell.tabDetached(3);
+        visible: shell.tabShown(3);
         tr: shell.tr;
-        send: function(msg) { shell.sendTo("diagwin", msg) };
+        send: shell.sendDiag;
         status: shell.model && shell.model.diagwin_status ? shell.model.diagwin_status : "";
         output: shell.model && shell.model.diagwin_text ? shell.model.diagwin_text : "";
         logPath: shell.model && shell.model.diagwin_log_path
